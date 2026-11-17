@@ -1,0 +1,364 @@
+[
+  {
+    "tema": "Treinamento e educação",
+    "conta": [
+      "cursos",
+      "trein"
+    ],
+    "produto": [
+      "treinamento",
+      "instrucao",
+      "pedagogica",
+      "educacional",
+      "curso"
+    ]
+  },
+  {
+    "tema": "Advocacia",
+    "conta": [
+      "advocativ"
+    ],
+    "produto": [
+      "advocacia",
+      "advogado",
+      "juridico"
+    ]
+  },
+  {
+    "tema": "Exames médicos",
+    "conta": [
+      "exames"
+    ],
+    "produto": [
+      "exame",
+      "analises clinicas",
+      "patologia"
+    ]
+  },
+  {
+    "tema": "Assistência médica",
+    "conta": [
+      "assistencia medica"
+    ],
+    "produto": [
+      "medicina",
+      "hospital",
+      "clinica",
+      "saude",
+      "medico"
+    ]
+  },
+  {
+    "tema": "Odontologia",
+    "conta": [
+      "odontolog"
+    ],
+    "produto": [
+      "odontologia",
+      "dentista",
+      "odontologico"
+    ]
+  },
+  {
+    "tema": "Controle de pragas",
+    "conta": [
+      "pragas"
+    ],
+    "produto": [
+      "dedetizacao",
+      "desinsetizacao",
+      "controle de pragas",
+      "desratizacao"
+    ]
+  },
+  {
+    "tema": "Segurança patrimonial",
+    "conta": [
+      "seguranca patrimonial"
+    ],
+    "produto": [
+      "vigilancia",
+      "seguranca",
+      "monitoramento de bens"
+    ]
+  },
+  {
+    "tema": "Secretaria e escritório",
+    "conta": [
+      "serv de escritorio"
+    ],
+    "produto": [
+      "secretaria",
+      "digitacao",
+      "datilografia",
+      "estenografia"
+    ]
+  },
+  {
+    "tema": "Serviços de informática",
+    "conta": [
+      "servicos de inform"
+    ],
+    "produto": [
+      "suporte tecnico em informatica",
+      "servicos de informatica",
+      "consultoria em informatica"
+    ]
+  },
+  {
+    "tema": "Sistemas e programas",
+    "conta": [
+      "sistemas e programas"
+    ],
+    "produto": [
+      "sistemas",
+      "programas de computacao",
+      "programas de computadores",
+      "software",
+      "hospedagem de dados"
+    ]
+  },
+  {
+    "tema": "Consultoria e auditoria",
+    "conta": [
+      "consultorias",
+      "auditorias"
+    ],
+    "produto": [
+      "consultoria",
+      "assessoria",
+      "auditoria"
+    ]
+  },
+  {
+    "tema": "Limpeza",
+    "conta": [
+      "serv de manutencao limpeza"
+    ],
+    "produto": [
+      "limpeza",
+      "varricao",
+      "higienizacao"
+    ]
+  },
+  {
+    "tema": "Jardinagem",
+    "conta": [
+      "jardinagem"
+    ],
+    "produto": [
+      "jardinagem",
+      "semeadura",
+      "adubacao",
+      "reflorestamento",
+      "florestamento"
+    ]
+  },
+  {
+    "tema": "Logística e armazenagem",
+    "conta": [
+      "logistica carga descarga"
+    ],
+    "produto": [
+      "armazenamento",
+      "carga",
+      "descarga",
+      "deposito"
+    ]
+  },
+  {
+    "tema": "Transporte e entrega",
+    "conta": [
+      "transp de entrega"
+    ],
+    "produto": [
+      "transporte",
+      "entrega",
+      "remessa",
+      "coleta",
+      "frete"
+    ]
+  },
+  {
+    "tema": "Transporte coletivo pessoal",
+    "conta": [
+      "vale transporte"
+    ],
+    "produto": [
+      "transporte coletivo",
+      "metroviario"
+    ]
+  },
+  {
+    "tema": "Aluguel de imóveis",
+    "conta": [
+      "alugueis pagos"
+    ],
+    "produto": [
+      "locacao de imoveis",
+      "aluguel de imoveis"
+    ]
+  },
+  {
+    "tema": "Aluguel de veículos",
+    "conta": [
+      "alugueis de veiculos"
+    ],
+    "produto": [
+      "locacao de veiculos",
+      "aluguel de veiculos"
+    ]
+  },
+  {
+    "tema": "Aluguel de máquinas",
+    "conta": [
+      "alugueis de maquinas"
+    ],
+    "produto": [
+      "locacao maq",
+      "locacao de maquinas",
+      "aluguel de maquinas"
+    ]
+  },
+  {
+    "tema": "Manutenção de imóveis",
+    "conta": [
+      "manutencao imoveis"
+    ],
+    "produto": [
+      "obras de construcao civil",
+      "edificacoes",
+      "manutencao de imoveis",
+      "conservacao de imoveis",
+      "engenharia"
+    ]
+  },
+  {
+    "tema": "Telecomunicações",
+    "conta": [
+      "telefones"
+    ],
+    "produto": [
+      "telecomunicacao",
+      "telefonia",
+      "telefone"
+    ]
+  },
+  {
+    "tema": "Energia elétrica",
+    "conta": [
+      "energia eletrica"
+    ],
+    "produto": [
+      "energia eletrica",
+      "eletricidade"
+    ]
+  },
+  {
+    "tema": "Eventos",
+    "conta": [
+      "eventos"
+    ],
+    "produto": [
+      "feiras",
+      "exposicoes",
+      "congressos",
+      "festas",
+      "eventos"
+    ]
+  },
+  {
+    "tema": "Publicidade e marketing",
+    "conta": [
+      "marketing",
+      "propag publicidades",
+      "comunicacao visual"
+    ],
+    "produto": [
+      "propaganda",
+      "publicidade",
+      "marketing",
+      "comunicacao visual",
+      "sinalizacao"
+    ]
+  },
+  {
+    "tema": "Água",
+    "conta": [
+      "consumo de agua"
+    ],
+    "produto": [
+      "abastecimento de agua",
+      "fornecimento de agua"
+    ]
+  },
+  {
+    "tema": "Assistência e manutenção",
+    "conta": [
+      "manutencao"
+    ],
+    "produto": [
+      "assistencia tecnica",
+      "conserto",
+      "recondicionamento"
+    ]
+  },
+  {
+    "tema": "Higiene e material de limpeza",
+    "conta": [
+      "higiene e limpeza"
+    ],
+    "produto": [
+      "detergente",
+      "sabao",
+      "sabonete",
+      "desinfetante",
+      "agua sanitaria",
+      "papel higienico",
+      "vassoura"
+    ]
+  },
+  {
+    "tema": "Alimentos e ingredientes",
+    "conta": [
+      "alimentos e ingredientes"
+    ],
+    "produto": [
+      "arroz",
+      "leite",
+      "cafe",
+      "acucar",
+      "biscoito",
+      "farinha",
+      "alimentos",
+      "ingredientes"
+    ]
+  },
+  {
+    "tema": "Material de escritório",
+    "conta": [
+      "materiais escritorio",
+      "mat escrit"
+    ],
+    "produto": [
+      "caneta",
+      "lapis",
+      "papel a4",
+      "grampeador",
+      "pasta arquivo"
+    ]
+  },
+  {
+    "tema": "Combustível",
+    "conta": [
+      "combustivel",
+      "combustiveis"
+    ],
+    "produto": [
+      "gasolina",
+      "diesel",
+      "etanol",
+      "combustivel"
+    ]
+  }
+]
