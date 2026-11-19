@@ -1,6 +1,6 @@
 {
-  "version": "7.0",
-  "released_at": "2026-11-17 09:02:49",
+  "version": "7.1",
+  "released_at": "2026-11-19 09:01:08",
   "base_url": "https://raw.githubusercontent.com/pliskin15/Contablauncher/updates/updates/latest",
   "files": {
     "_internal/_asyncio.pyd": {
@@ -10028,8 +10028,8 @@
       "size": 5889
     },
     "modulos/caixa/ui/analise_gestao.py": {
-      "sha256": "304f1eb0c7c0fbe8c912fd2884232a6159dd9aeedcfa0fefd67d0de5074e1f32",
-      "size": 26359
+      "sha256": "d3a0fdd9eede6b2fa9f3e6d3286f731802ebe43bb548f280ef86b22df6eb9cb3",
+      "size": 27181
     },
     "modulos/caixa/ui/base_window.py": {
       "sha256": "6e29bb023294c4f25694957416f6dc37dc1113684c87c1db760b2810db02d2bf",
@@ -10660,7 +10660,7 @@
       "size": 29091369
     },
     "versao.txt": {
-      "sha256": "64342505aa59f739d87352bbe5ae4f97f3c4e7348bb6372a7f9ec6859d11f99e",
+      "sha256": "c722e976ccaf5e036599a315f9c6e7ba11d8e5674e6b0ac48a9b98b972f854e3",
       "size": 4
     }
   }

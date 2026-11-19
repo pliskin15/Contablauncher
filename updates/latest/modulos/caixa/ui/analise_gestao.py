@@ -129,6 +129,11 @@ class MapaLojas(QWidget):
         self._tbl.setShowGrid(True)
         self._tbl.setFixedHeight(420)
         self._tbl.setItemDelegate(_CelulaCorDelegate(self._tbl))
+        # grade densa (27 px por dia): o espaçamento padrão do tema (10 px no cabeçalho, 8 px nas células)
+        # não deixava caber "10".."31", "Reg."/"Pend." nem os números de Fin./Pend.
+        self._tbl.setStyleSheet("QHeaderView::section{padding:6px 1px;} QTableWidget::item{padding:0px 4px;}")
+        self._tbl.horizontalHeader().setDefaultAlignment(Qt.AlignmentFlag.AlignCenter)
+        self._tbl.horizontalHeader().setMinimumSectionSize(20)
         lay.addWidget(self._tbl)
         self._lbl_rodape = QLabel("")
         self._lbl_rodape.setStyleSheet(f"color:{C['TEXTO_SEC']};font-size:8pt;background:transparent;border:none;")
@@ -169,19 +174,25 @@ class MapaLojas(QWidget):
         self._tbl.setHorizontalHeaderLabels(cab)
         h = self._tbl.horizontalHeader()
         h.setSectionResizeMode(QHeaderView.ResizeMode.Fixed)
-        for c, larg in [(0, 54), (1, 40), (2, 120)]: self._tbl.setColumnWidth(c, larg)
+        fm = self._tbl.fontMetrics()
+        larg_aud = max([fm.horizontalAdvance("Auditor")] + [fm.horizontalAdvance(" → ".join(r["auditores"])) for r in sel])
+        for c, larg in [(0, 48), (1, 46), (2, min(max(larg_aud + 16, 110), 260))]: self._tbl.setColumnWidth(c, larg)
         for d in range(n):
-            self._tbl.setColumnWidth(3 + d, 27)
+            self._tbl.setColumnWidth(3 + d, 28)
             wd = calendar.weekday(self._mapa.get("ano", 2026), self._mapa.get("mes_num", 1), d + 1)
             if wd == 6:
                 it = self._tbl.horizontalHeaderItem(3 + d)
                 if it: it.setForeground(QBrush(QColor(C["TEXTO_DES"])))
-        self._tbl.setColumnWidth(3 + n, 38); self._tbl.setColumnWidth(4 + n, 42)
+        self._tbl.setColumnWidth(3 + n, 46); self._tbl.setColumnWidth(4 + n, 50)
 
         for i, r in enumerate(sel):
             txts = [r["loja"], r["regional"], " → ".join(r["auditores"])]
             for c, t in enumerate(txts):
                 it = QTableWidgetItem(t); it.setForeground(QBrush(QColor(C["TEXTO"])))
+                if c < 2:
+                    it.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
+                if c == 2:
+                    it.setToolTip(t)
                 if c == 0:
                     f = it.font(); f.setBold(True); it.setFont(f)
                 self._tbl.setItem(i, c, it)
