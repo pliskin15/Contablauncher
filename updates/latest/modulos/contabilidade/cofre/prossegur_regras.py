@@ -1,7 +1,8 @@
 """
 cofre/prossegur_regras.py — conciliação do Cofre Prossegur (sem interface).
 
-    conciliar   — por loja, acumula os lançamentos (ordem de data/hora, corte das 16h) até igualar cada crédito;
+    conciliar   — por loja, agrupa os lançamentos pela data de crédito prevista (corte das 16h) e compara com o
+                  crédito do banco daquela data (um dia errado não contamina os seguintes);
                   depósito × memorando dia a dia; ajustes manuais por cima
     recalcular  — status e diferenças do detalhe quando o usuário edita os valores
     valores_dia — depósito e memorando do dia clicado (dia intermediário de um grupo)
@@ -86,6 +87,121 @@ def _fmt_date(dt: datetime) -> str:
 HORA_CORTE_CRED = 16  # lançamentos após 16h contam no próximo dia útil (crédito)
 
 # ──────────────────────────────────────────────────────────────────────────── #
+#  Agrupamento lançamentos → créditos                                          #
+# ──────────────────────────────────────────────────────────────────────────── #
+
+# Horários de corte testados por loja (o corte do recolhimento varia por cofre:
+# a maioria é 16h, mas há cofre com corte às 14h). Fica o que fecha mais dias;
+# empate → o mais perto das 16h.
+CORTES_CANDIDATOS_MIN = list(range(12 * 60, 18 * 60 + 1, 30))
+
+
+def _data_efetiva(dt: datetime):
+    """Data usada na grade: após o corte → próximo dia útil; antes → o próprio dia."""
+    return _proximo_util(dt).date() if dt.hour >= HORA_CORTE_CRED else dt.date()
+
+
+def _data_credito_prevista(dt: datetime, corte_min: int = HORA_CORTE_CRED * 60):
+    """Dia em que o banco deve creditar o lançamento: dia útil antes do corte → mesmo dia;
+    depois do corte, sábado, domingo ou feriado → próximo dia útil. corte_min = minutos desde 0h."""
+    if dt.weekday() < 5 and dt.date() not in FERIADOS_BR and dt.hour * 60 + dt.minute < corte_min:
+        return dt.date()
+    return _proximo_util(dt).date()
+
+
+def _detectar_corte(deps: list, cred: dict, tol: float = 0.01) -> int:
+    def fechados(corte):
+        soma: dict = defaultdict(float)
+        for (dt, _s, v) in deps:
+            soma[_data_credito_prevista(dt, corte)] += v
+        return sum(abs(soma.get(d, 0.0) - c) <= tol for d, c in cred.items())
+    padrao = HORA_CORTE_CRED * 60
+    return max(CORTES_CANDIDATOS_MIN, key=lambda c: (fechados(c), -abs(c - padrao)))
+
+
+def _agrupar_por_credito(deps: list, creds: list, tol: float = 0.01):
+    """
+    Casa os lançamentos (dt, data_doc, valor) de uma loja com os créditos do banco.
+
+    O banco credita os lançamentos em fila (ordem de data/hora): cada crédito é uma
+    sequência seguida de lançamentos, todos feitos até a data do crédito. Funciona em
+    duas passadas:
+      1. créditos em ordem de data: procura a sequência que soma exatamente o crédito a
+         partir do fim da última sequência casada; pode pular lançamentos antigos (que
+         já deviam ter sido creditados). Crédito que não fecha NÃO move a fila — assim
+         um mês bagunçado (ex.: crédito sem os depósitos correspondentes) não impede
+         os créditos seguintes de fecharem;
+      2. cada crédito que não fechou fica com os lançamentos que sobraram entre as
+         sequências casadas vizinhas e que estavam previstos até a data dele pelo horário
+         de corte da loja (ver _detectar_corte) — divergente. Sem nenhum → crédito sem
+         depósito (ex.: depósitos do mês anterior não importados).
+
+    Retorna (grupos, sobras): grupos = [(dt_cred, "dd/mm/aaaa", valor, [lançamentos])]
+    em ordem de data; sobras = lançamentos sem crédito.
+    """
+    cred: dict = {}
+    dt_cred: dict = {}
+    for (dt, _s, valor) in creds:
+        cred[dt.date()] = cred.get(dt.date(), 0.0) + valor
+        dt_cred[dt.date()] = dt
+    corte = _detectar_corte(deps, cred, tol)
+    deps = sorted(deps, key=lambda x: x[0])
+    prev = [_data_credito_prevista(x[0], corte) for x in deps]
+
+    def sequencia(inicio, d, valor):
+        """Fim (exclusivo) da sequência deps[inicio:fim] que soma o valor, ou None."""
+        acum = 0.0
+        for j in range(inicio, len(deps)):
+            if deps[j][0].date() > d:
+                return None
+            acum += deps[j][2]
+            if abs(acum - valor) <= tol:
+                return j + 1
+            if acum > valor + tol:
+                return None
+        return None
+
+    # 1ª passada: sequências exatas
+    casado: dict = {}          # data do crédito → (inicio, fim)
+    cursor = 0
+    for d in sorted(cred):
+        inicio = cursor
+        while inicio < len(deps):
+            fim = sequencia(inicio, d, cred[d])
+            if fim is not None:
+                casado[d] = (inicio, fim)
+                cursor = fim
+                break
+            # só pula lançamento que já devia ter sido creditado até esta data
+            if prev[inicio] > d:
+                break
+            inicio += 1
+
+    usado = [False] * len(deps)
+    for (inicio, fim) in casado.values():
+        for j in range(inicio, fim):
+            usado[j] = True
+
+    # 2ª passada: créditos que não fecharam ficam com o que sobrou entre as vizinhas
+    datas = sorted(cred)
+    grupos = []
+    for k, d in enumerate(datas):
+        if d in casado:
+            inicio, fim = casado[d]
+            itens = deps[inicio:fim]
+        else:
+            de = max((casado[x][1] for x in datas[:k] if x in casado), default=0)
+            ate = min((casado[x][0] for x in datas[k + 1:] if x in casado), default=len(deps))
+            idx = [j for j in range(de, ate) if not usado[j] and prev[j] <= d]
+            for j in idx:
+                usado[j] = True
+            itens = [deps[j] for j in idx]
+        grupos.append((dt_cred[d], _fmt_date(dt_cred[d]), cred[d], itens))
+    sobras = [deps[j] for j in range(len(deps)) if not usado[j]]
+    return grupos, sobras
+
+
+# ──────────────────────────────────────────────────────────────────────────── #
 #  Motor de conciliação — Prossegur                                             #
 # ──────────────────────────────────────────────────────────────────────────── #
 
@@ -119,11 +235,10 @@ def conciliar():
     """
     Nova lógica de conciliação — Depósito Ajust. × Créditos esperados.
 
-    Por loja, ordena os depósitos cronologicamente (data_corte) e os
-    créditos cronologicamente. Vai acumulando depósitos até igualar o
-    valor de cada crédito (respeitando data_deposito <= data_credito).
-    Quando a soma igualar dentro da tolerância → grupo OK.
-    Se a soma ultrapassar → grupo divergente.
+    Por loja, cada lançamento vai para a data de crédito prevista (dia útil
+    antes das 16h → mesmo dia; depois, ou fim de semana/feriado → próximo dia
+    útil) e o grupo daquela data é comparado com o crédito do banco no dia
+    (ver _agrupar_por_credito). Soma igual dentro da tolerância → grupo OK.
     Cada grupo gera uma linha no painel; a linha carrega a lista de
     depósitos que participaram da soma ("depositos_ajust").
     """
@@ -205,54 +320,20 @@ def conciliar():
 
     for loja in sorted(todas_lojas, key=lambda x: int(x) if x.isdigit() else x):
 
-        fila_deps  = list(deps_por_loja.get(loja, []))   # (dt, data_str, valor)
-        fila_creds = list(creds_por_loja.get(loja, []))  # (dt, data_str, valor)
+        grupos, sobras = _agrupar_por_credito(deps_por_loja.get(loja, []),
+                                              creds_por_loja.get(loja, []))
 
-        dep_cursor = 0   # próximo depósito a consumir
+        for (dt_cred, data_cred_str, valor_cred, deps_brutos) in grupos:
 
-        for (dt_cred, data_cred_str, valor_cred) in fila_creds:
-
-            acum          = 0.0
-            deps_do_grupo: list[dict] = []
-
-            # Avança depósitos enquanto:
-            #   - ainda há depósitos disponíveis
-            #   - a data do depósito não ultrapassa a data do crédito
-            #   - a soma acumulada ainda não igualou/ultrapassou o crédito
-
-            i = dep_cursor
-            while i < len(fila_deps):
-                dt_dep, data_dep_str, valor_dep = fila_deps[i]
-
-                # Depósitos após a hora de corte (ex: 17:25) pertencem ao
-                # próximo dia útil — tratamos a data efetiva como o próximo util.
-                if dt_dep.hour >= HORA_CORTE_CRED:
-                    data_efetiva = _proximo_util(dt_dep).date()
-                else:
-                    data_efetiva = dt_dep.date()
-
-                # restrição: data efetiva do depósito não pode ser posterior ao crédito
-                if data_efetiva > dt_cred.date():
-                    break
-
-                proximo_acum = acum + valor_dep
-
-                if proximo_acum > valor_cred + TOL:
-                    # ultrapassaria — para aqui (divergente)
-                    break
-
-                acum += valor_dep
-                deps_do_grupo.append({
-                    # data_efetiva: usada para colorir o quadrinho correto na grade
-                    "data_deposito":     data_efetiva.strftime("%d/%m/%Y"),
-                    # data_doc: data documental original, usada para buscar dep_doc_idx e memorando
-                    "data_doc":          data_dep_str,
-                    "valor":             valor_dep,
-                })
-                i += 1
-
-            # avança o cursor global de depósitos
-            dep_cursor = i
+            deps_do_grupo: list[dict] = [{
+                # data_efetiva: usada para colorir o quadrinho correto na grade
+                # (nunca depois do crédito: lançamento perto do corte creditado no mesmo dia)
+                "data_deposito": min(_data_efetiva(dt_dep), dt_cred.date()).strftime("%d/%m/%Y"),
+                # data_doc: data documental original, usada para buscar dep_doc_idx e memorando
+                "data_doc":      data_dep_str,
+                "valor":         valor_dep,
+            } for (dt_dep, data_dep_str, valor_dep) in deps_brutos]
+            acum = round(sum(d["valor"] for d in deps_do_grupo), 2)
 
             # ─── Grupo 1: Documental × Memorando ─────────────────────
             # dep×memo é verificado DIA A DIA — cada data documental
@@ -383,7 +464,8 @@ def conciliar():
             })
 
         # ─── Depósitos que sobraram (não casaram com nenhum crédito) ──
-        for (dt_dep, data_dep_str, valor_dep) in fila_deps[dep_cursor:]:
+        for (dt_dep, data_dep_str, valor_dep) in sobras:
+
 
             memo_val   = mem_idx.get((loja, data_dep_str))
             total_memo = float(memo_val or 0.0)

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import os
 import re
+from pathlib import Path
 from datetime import datetime
 
 import pandas as pd
@@ -373,6 +374,21 @@ def ler_mov_pix(path):
 # PARSER: RAZÃO CONTÁBIL (XLS) — filtra CONTA PARTIDA XX-2074
 # ─────────────────────────────────────────────────────────────────────────────
 
+LIMITE_LINHAS_XLS = 65536      # limite do formato .xls antigo: exportação maior que isso sai cortada
+
+
+def _ler_planilha_razao(path):
+    """Lê o Razão (.xls/.xlsx). Alguns .xls exportados pelo Protheus quebram o xlrd (AssertionError /
+    "OLE2 inconsistency"); nesse caso o calamine lê normalmente."""
+    erros = []
+    for engine in ("xlrd", "calamine", None):
+        try:
+            return pd.read_excel(path, engine=engine, header=None)
+        except Exception as e:                       # noqa: BLE001 — tenta o próximo leitor
+            erros.append(f"{engine or 'openpyxl'}: {type(e).__name__} {e}".strip())
+    raise ValueError("Não foi possível ler o Razão:\n" + "\n".join(erros))
+
+
 def ler_razao(path, conta="2074", rotulo="PIX MAQUINETA", conta_exata=False):
     """
     Lê o Razão Modelo I (XLS) e extrai todos os lançamentos cuja
@@ -394,11 +410,8 @@ def ler_razao(path, conta="2074", rotulo="PIX MAQUINETA", conta_exata=False):
     - Data é formatada como dd/MM para o período em curso → completamos
       com o ano do cabeçalho PERIODO.
     """
-    try:
-        df_raw = pd.read_excel(path, engine="xlrd", header=None)
-    except Exception:
-        # tenta openpyxl como fallback (xlsx renomeado)
-        df_raw = pd.read_excel(path, header=None)
+    df_raw = _ler_planilha_razao(path)
+    cortado = Path(str(path)).suffix.lower() == ".xls" and len(df_raw) >= LIMITE_LINHAS_XLS
 
     registros = []
     ano_atual = ""
@@ -425,15 +438,16 @@ def ler_razao(path, conta="2074", rotulo="PIX MAQUINETA", conta_exata=False):
         elif conta not in col_cp:
             continue
 
-        # Deve ser linha de detalhe: col 0 é data no formato "dd/MM"
-        data_str = r[0]
-        m_data = re.match(r"^(\d{1,2})/(\d{2})$", data_str)
+        # Deve ser linha de detalhe: col 0 é a data ("dd/MM" ou "dd/MM/aaaa", conforme a exportação)
+        data_str = r[0].split(" ")[0]
+        m_data = re.match(r"^(\d{1,2})/(\d{2})(?:/(\d{4}))?$", data_str)
         if not m_data:
             continue
 
         dia = m_data.group(1).zfill(2)
         mes = m_data.group(2)
-        data_completa = f"{dia}/{mes}/{ano_atual}" if ano_atual else data_str
+        ano = m_data.group(3) or ano_atual
+        data_completa = f"{dia}/{mes}/{ano}" if ano else data_str
 
         # Valores
         try:
@@ -477,6 +491,11 @@ def ler_razao(path, conta="2074", rotulo="PIX MAQUINETA", conta_exata=False):
         df = pd.DataFrame(registros, columns=COLS)
 
     df["saldo_rest"] = df["valor"]
+    if cortado:
+        n = f"{LIMITE_LINHAS_XLS:,}".replace(",", ".")
+        df.attrs["aviso"] = (f"O Razão tem {n} linhas, o limite do formato .xls: a exportação saiu cortada e parte "
+                             "do período ficou de fora. Exporte em .xlsx (ou em partes menores) para conciliar o "
+                             "período inteiro.")
     return df
 
 

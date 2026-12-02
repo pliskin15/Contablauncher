@@ -77,7 +77,8 @@ def loja_uf() -> dict[str, str]:
 #  Créditos (Razão Modelo I) — igual para Brinks e Prossegur                    #
 # ──────────────────────────────────────────────────────────────────────────── #
 
-_RE_LOJA = re.compile(r"NOSSO DEPOSITO\s*-\s*LOJA\.(\d+)", re.IGNORECASE)
+# aceita "LOJA.57", "LOJA. 57", "LOJA 39" e "REF. NOSSO DEPOSITO LOJA 18" (o extrato varia espaço, ponto e traço)
+_RE_LOJA = re.compile(r"NOSSO DEPOSITO\s*-?\s*LOJA\s*\.?\s*(\d+)", re.IGNORECASE)
 
 
 def extrair_loja(historico: str) -> str | None:

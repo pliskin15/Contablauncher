@@ -222,6 +222,13 @@ def get_resumo_depositos_brinks(
     return res
 
 
+def get_inclusoes_brinks() -> list[dict]:
+    """Data do depósito × data de inclusão no cofre de cada lançamento (o banco credita pela inclusão)."""
+    inicializar()
+    return _buscar("depositos_brinks", "data_deposito, data_inclusao, loja", "data_deposito",
+                   None, None, None)
+
+
 def get_lancamentos_dia_brinks(data_deposito: str, nr_serial: str) -> list[dict]:
     inicializar()
     linhas, offset = [], 0

@@ -1,6 +1,6 @@
 {
-  "version": "7.1",
-  "released_at": "2026-11-19 09:01:08",
+  "version": "7.2",
+  "released_at": "2026-12-02 07:28:19",
   "base_url": "https://raw.githubusercontent.com/pliskin15/Contablauncher/updates/updates/latest",
   "files": {
     "_internal/_asyncio.pyd": {
@@ -9864,8 +9864,8 @@
       "size": 10799
     },
     "compartilhado/conciliacao/pix_maquineta.py": {
-      "sha256": "821015543b2b21c12b2e29592e8bbde710c2010092bc7ffa289698d1095d0506",
-      "size": 32707
+      "sha256": "ebc20f7bbc791c42313376013317fdd76c0b63b48ab5ab63c226c234179ed6a5",
+      "size": 33840
     },
     "compartilhado/conciliacao/pix_qrcode.py": {
       "sha256": "7922a4250498fee4ceb65f0d37f941ebe1fdbba56491e29b83c25f5804dcb92b",
@@ -10184,16 +10184,16 @@
       "size": 57
     },
     "modulos/contabilidade/cofre/brinks_regras.py": {
-      "sha256": "f83c99aad068065c2a6bef4b231bccfd4cbf721e15050c90a94f7f99f3f89779",
-      "size": 17681
+      "sha256": "5428adca30c6315bf8f448d8b310dc5f689cc3ae13b5c438e2963cd92f7ab0ef",
+      "size": 21012
     },
     "modulos/contabilidade/cofre/comum.py": {
-      "sha256": "eff3dd12ab013bca0c3d8fab2b6ac3faad8a5d7314ad8a4e1792a799c01bde36",
-      "size": 9587
+      "sha256": "767621aa134c7ab517d3dd75295b0e015648dfbff621d97ad1039dfac60e6743",
+      "size": 9711
     },
     "modulos/contabilidade/cofre/prossegur_regras.py": {
-      "sha256": "4610748d6b4b974243fa03c5fc4413535a737d6f7804ef4531919a1ed67d8304",
-      "size": 30897
+      "sha256": "c8ce7745cd0a5a8db9d4fcfa5cc9033b95261ea7a20d311fa0a1e4f12127953d",
+      "size": 34521
     },
     "modulos/contabilidade/conciliacao/__init__.py": {
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
@@ -10272,8 +10272,8 @@
       "size": 10993
     },
     "modulos/contabilidade/core/database.py": {
-      "sha256": "ea1a557155838862edde63ac8221b71a9acbf1f37b25ecd9be75092830fe0d2b",
-      "size": 16399
+      "sha256": "b559fe2dd8d93f7bb2ce5b3c5d7269775078d25bef2e08d0ac79468630f5cc24",
+      "size": 16335
     },
     "modulos/contabilidade/core/database_local.py": {
       "sha256": "cbd4252159fad8692723728622ce17eb5f77322b85e1ea9c13ab3931382e7144",
@@ -10660,7 +10660,7 @@
       "size": 29091369
     },
     "versao.txt": {
-      "sha256": "c722e976ccaf5e036599a315f9c6e7ba11d8e5674e6b0ac48a9b98b972f854e3",
+      "sha256": "69cd84998732b964b8b9c218f595f2aa1c438cd71d725a2542227075cd721969",
       "size": 4
     }
   }
