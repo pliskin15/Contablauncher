@@ -9,7 +9,7 @@ from PyQt6.QtWidgets import (
     QWidget, QTextEdit,
 )
 from core.extratores_pdf import (
-    extrair_cabecalho_memorando,
+    extrair_cabecalho_memorando, tolerancia_do_pdf,
 )
 from core.helpers import to_iso
 from supabase_config import supabase
@@ -116,7 +116,7 @@ class AbaMemoranado(QWidget):
         # e o resultado anterior sai de cena, para não ser comparado com a contabilidade.
         loja = data = None
         try:
-            loja, data = extrair_cabecalho_memorando(p)
+            loja, data = extrair_cabecalho_memorando(p, tolerancia_do_pdf(p))
         except Exception:
             pass
         self._e_loja.setText(loja or "")
@@ -135,7 +135,7 @@ class AbaMemoranado(QWidget):
             QMessageBox.warning(self, "Arquivo inválido", msg); return
         if not loja or not data:
             try:
-                l, d = extrair_cabecalho_memorando(pdf)
+                l, d = extrair_cabecalho_memorando(pdf, tolerancia_do_pdf(pdf))
                 if not loja and l: loja = l; self._e_loja.setText(l)
                 if not data and d: data = d; self._e_data.setText(d)
             except Exception: pass

@@ -11,7 +11,7 @@ from core.calculos_memorando import (
 from core.calculos_remessas import calcular_remessas
 from core.calculos_vendas import calcular_dinheiro_remetido
 from core.extratores_pdf import (
-    extrair_dev_cartao_canc_portal_texto, extrair_valores_prazo_texto,
+    extrair_dev_cartao_canc_portal_texto, extrair_valores_prazo_texto, tolerancia_do_pdf,
 )
 from core.helpers import parse_brl_to_float, preparar_dados, to_iso
 from supabase_config import supabase
@@ -39,7 +39,8 @@ class MemorandoWorker(WorkerCancelavel):
     def executar(self):
         self.status.emit("Extraindo PDF...")
         from core.livro_fiscal_logic import extrair_tabelas
-        df = preparar_dados(extrair_tabelas(self._pdf))
+        x_tol = tolerancia_do_pdf(self._pdf)          # PDF com palavras grudadas → leitura com tolerância
+        df = preparar_dados(extrair_tabelas(self._pdf, x_tol))
         self.status.emit("Calculando vendas...")
         vendas, tc, tn, tg = calcular_vendas(df)
         self.status.emit("Calculando recebimentos...")
@@ -49,8 +50,8 @@ class MemorandoWorker(WorkerCancelavel):
         dev, _    = calcular_devolucoes_e_sucata_entradas(df)
         self.status.emit("Calculando remessas...")
         remessas  = calcular_remessas(df, vendas, receb, saidas)
-        vp        = extrair_valores_prazo_texto(self._pdf)
-        portal_str = extrair_dev_cartao_canc_portal_texto(self._pdf)
+        vp        = extrair_valores_prazo_texto(self._pdf, x_tol)
+        portal_str = extrair_dev_cartao_canc_portal_texto(self._pdf, x_tol)
         if portal_str:
             dev["DEV CARTAO CRED CANC PORTAL"] = parse_brl_to_float(portal_str)
         self.status.emit("Salvando...")

@@ -143,8 +143,9 @@ def _parse_data_excel(val) -> str | None:
 # EXTRAÇÃO DO PDF DO LIVRO FISCAL
 # ─────────────────────────────────────────────────────────────────────────────
 
-def extrair_tabelas(pdf_path: str) -> pd.DataFrame:
-    """Extrai as tabelas do PDF do memorando de caixa."""
+def extrair_tabelas(pdf_path: str, x_tol: float | None = None) -> pd.DataFrame:
+    """Extrai as tabelas do PDF do memorando de caixa.
+    `x_tol`: tolerância de espaço para PDFs com palavras grudadas (core.extratores_pdf.tolerancia_do_pdf)."""
     import os
     if not pdf_path or not os.path.exists(pdf_path):
         raise FileNotFoundError(f"PDF inválido: {pdf_path}")
@@ -153,7 +154,8 @@ def extrair_tabelas(pdf_path: str) -> pd.DataFrame:
         for pagina in pdf.pages:
             checar()
             try:
-                tabelas = pagina.extract_tables() or []
+                tabelas = (pagina.extract_tables({"text_x_tolerance": x_tol}) if x_tol
+                           else pagina.extract_tables()) or []
             except Exception as e:
                 log.exception("Erro em %s", __name__)
                 log.warning(f"[livro_fiscal_logic] página {pagina.page_number}: {e}", exc_info=True)

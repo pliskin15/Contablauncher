@@ -17,12 +17,33 @@ import logging
 from core.cancelamento import checar
 log = logging.getLogger(__name__)
 
+# Alguns PDFs do sistema saem com as letras mais juntas (≈2,8 pt entre as palavras) e o pdfplumber, que só
+# põe espaço a partir de 3 pt, grudaria tudo ("MEMORANDODOCAIXALOJA 63", "CUPOMFISCALDINHEIRO"): o cabeçalho
+# não seria achado e os cálculos (que procuram "CUPOM FISCAL" etc.) dariam zero. Para esses PDFs, toda a
+# leitura usa esta tolerância (ver tolerancia_do_pdf). Os PDFs normais seguem a leitura padrão.
+TOLERANCIA_GRUDADO = 1.5
+
+
+def _texto(pagina, x_tol: float | None = None) -> str:
+    """Texto da página; com `x_tol`, menor tolerância de espaço entre letras."""
+    return (pagina.extract_text(x_tolerance=x_tol) if x_tol else pagina.extract_text()) or ""
+
+
+def tolerancia_do_pdf(pdf_path: str) -> float | None:
+    """None para o PDF normal; TOLERANCIA_GRUDADO quando o cabeçalho só aparece com ela (palavras grudadas).
+    Passe o resultado para extrair_cabecalho_memorando, extrair_tabelas e os extratores de texto."""
+    if all(extrair_cabecalho_memorando(pdf_path)):
+        return None
+    if all(extrair_cabecalho_memorando(pdf_path, TOLERANCIA_GRUDADO)):
+        return TOLERANCIA_GRUDADO
+    return None
+
 
 # ─────────────────────────────────────────────────────────────────────────────
 # CABEÇALHO DO MEMORANDO
 # ─────────────────────────────────────────────────────────────────────────────
 
-def extrair_cabecalho_memorando(pdf_path: str) -> tuple[str | None, str | None]:
+def extrair_cabecalho_memorando(pdf_path: str, x_tol: float | None = None) -> tuple[str | None, str | None]:
     """
     Retorna (loja, data_ddmmyyyy) da 1ª página do PDF.
     Ambos podem ser None se não encontrados.
@@ -31,7 +52,7 @@ def extrair_cabecalho_memorando(pdf_path: str) -> tuple[str | None, str | None]:
         with pdfplumber.open(pdf_path) as pdf:
             if not pdf.pages:
                 return None, None
-            raw = pdf.pages[0].extract_text() or ""
+            raw = _texto(pdf.pages[0], x_tol)
     except Exception:
         return None, None
 
@@ -57,7 +78,7 @@ def extrair_cabecalho_memorando(pdf_path: str) -> tuple[str | None, str | None]:
 # DEV. CARTÃO CRÉDITO CANC PORTAL
 # ─────────────────────────────────────────────────────────────────────────────
 
-def extrair_dev_cartao_canc_portal_texto(pdf_path: str) -> str | None:
+def extrair_dev_cartao_canc_portal_texto(pdf_path: str, x_tol: float | None = None) -> str | None:
     """
     Procura no texto do PDF a linha:
       DEV. CARTAO CRED CANC PORTAL 373,00
@@ -83,7 +104,7 @@ def extrair_dev_cartao_canc_portal_texto(pdf_path: str) -> str | None:
         with pdfplumber.open(pdf_path) as pdf:
             for page in pdf.pages:
                 checar()
-                raw   = page.extract_text() or ""
+                raw   = _texto(page, x_tol)
                 texto = re.sub(r"[ \t]+", " ", raw)
 
                 for rgx in padroes:
@@ -107,7 +128,7 @@ def extrair_dev_cartao_canc_portal_texto(pdf_path: str) -> str | None:
 # VALORES A PRAZO
 # ─────────────────────────────────────────────────────────────────────────────
 
-def extrair_valores_prazo_texto(pdf_path: str) -> dict[str, float]:
+def extrair_valores_prazo_texto(pdf_path: str, x_tol: float | None = None) -> dict[str, float]:
     """
     Extrai do texto do PDF os valores:
       - VENDAS A PRAZO COLIGADA
@@ -139,7 +160,7 @@ def extrair_valores_prazo_texto(pdf_path: str) -> dict[str, float]:
 
     try:
         with pdfplumber.open(pdf_path) as pdf:
-            texto = "\n".join(p.extract_text() or "" for p in pdf.pages)
+            texto = "\n".join(_texto(p, x_tol) for p in pdf.pages)
         for chave, rgx in padroes.items():
             m = rgx.search(texto)
             if m:
