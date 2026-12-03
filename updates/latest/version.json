@@ -1,6 +1,6 @@
 {
-  "version": "7.2",
-  "released_at": "2026-12-02 07:28:19",
+  "version": "7.3",
+  "released_at": "2026-12-03 08:09:39",
   "base_url": "https://raw.githubusercontent.com/pliskin15/Contablauncher/updates/updates/latest",
   "files": {
     "_internal/_asyncio.pyd": {
@@ -80,7 +80,7 @@
       "size": 503520
     },
     "_internal/base_library.zip": {
-      "sha256": "a4f4ae7ebc9d7084660d91418673f89d0875b79200619cd407f83d20405199e3",
+      "sha256": "6ddaf7c5f7368dbf719b5e69f49805ad6054f19b2f7489798d707c19c5745117",
       "size": 1394319
     },
     "_internal/certifi/cacert.pem": {
@@ -9892,8 +9892,8 @@
       "size": 14978
     },
     "Contabilidade.exe": {
-      "sha256": "05f3f5e158441811031f5809bf4168dd2d2220232460dec9914b37b851214fd4",
-      "size": 29091369
+      "sha256": "cad5eb5a38cd55415247ca4bb7c1ba227bfb2120e730232c2ab53bcd8e2ccf86",
+      "size": 29092250
     },
     "modulos/caixa/assets/icone.ico": {
       "sha256": "ab3eeea578896bd4952b6ceaf365dcf0de3202741afa49dc259b280148cee5ab",
@@ -9975,6 +9975,10 @@
       "sha256": "a8634782471a74489e4dedf16bf471bb0ea42c4881163ce6429a251c35f670f2",
       "size": 5896
     },
+    "modulos/caixa/core/fechamento_web.py": {
+      "sha256": "af217a114aa84383e67522db7471ec57cddc50662881afcb9f3a48ea0c33ab11",
+      "size": 8102
+    },
     "modulos/caixa/core/goodcard.py": {
       "sha256": "fab366669426b02bf0778edeb8cb5ee01406a5a927df97cd56f27206437c6658",
       "size": 8069
@@ -10004,8 +10008,8 @@
       "size": 477
     },
     "modulos/caixa/main.py": {
-      "sha256": "9d45112f0643da6671f87e7773988f372df7c6e169199bdfc09a4decb29d8731",
-      "size": 5638
+      "sha256": "20fb18611464a47d07a4b673105cc676c8b7118fd773be0b7c3e1605cb7cc7f4",
+      "size": 5828
     },
     "modulos/caixa/supabase_config.py": {
       "sha256": "02fa6f32507e6b91ae2e9f710c6f0f29604dadc2d5f88c618e2a7b8c8a3640cf",
@@ -10032,8 +10036,8 @@
       "size": 27181
     },
     "modulos/caixa/ui/base_window.py": {
-      "sha256": "6e29bb023294c4f25694957416f6dc37dc1113684c87c1db760b2810db02d2bf",
-      "size": 1881
+      "sha256": "19bbdad0ca1829278644e0b8f8a828e729e831398dcf63fd85ae40e46e1bfc7e",
+      "size": 2853
     },
     "modulos/caixa/ui/cofre.py": {
       "sha256": "7495b6ddabd461355e9ffffb026514a5d1ccbac91efaed06efec71293df24754",
@@ -10056,8 +10060,16 @@
       "size": 489
     },
     "modulos/caixa/ui/controle_lojas.py": {
-      "sha256": "4509722c1500a7616f7400146ec54e53093f43576d12fc2d4038ce3632795072",
-      "size": 40598
+      "sha256": "d94b1138ce71346533b5087fb264267598d937628fb90cfd095cc220db2eab32",
+      "size": 43610
+    },
+    "modulos/caixa/ui/controle_termos.py": {
+      "sha256": "e236f83151e3a497c21f97eab843452d3aafbf0eac744ca7b095562a655621a2",
+      "size": 18295
+    },
+    "modulos/caixa/ui/fechamento_web.py": {
+      "sha256": "bee1ecbf54f9dd490942ac29855763688c28fb6cba8278b493294c576bb05d9b",
+      "size": 36684
     },
     "modulos/caixa/ui/livro_fiscal.py": {
       "sha256": "1f457a6898cab88a1d98e4cc8c8a93df81a3ad69c2e7903c386b79ad2edf78c9",
@@ -10096,8 +10108,8 @@
       "size": 4839
     },
     "modulos/caixa/ui/menu.py": {
-      "sha256": "042f9e8c84b43815d422d783593174d7191b86ee75a6604ec7d0d2a9dbebd83d",
-      "size": 15894
+      "sha256": "dd09e84fb0ee1d74a394b8c966db9accfef157663c8c7d3b7be7ea3083bb8d4c",
+      "size": 15993
     },
     "modulos/caixa/ui/pastas.py": {
       "sha256": "f9b65a5b7eb7c07d725d26b2827ba521ca5b284506afc6f371035d2fc5a3412f",
@@ -10110,6 +10122,10 @@
     "modulos/caixa/ui/resumo_topo.py": {
       "sha256": "982c4983306d6723b16213976dc9cee3be89a772333dd5a4427db05749510c57",
       "size": 6763
+    },
+    "modulos/caixa/ui/seletor_meses.py": {
+      "sha256": "08d0c7822bced162453ab5a1d77799b73778c7aeb9ceba142ea67cedd1a0dc5e",
+      "size": 16455
     },
     "modulos/caixa/ui/troca_auditor.py": {
       "sha256": "30d61a6251ab1fc1c09fbd3e2ac6e91bb47b68a572a35f1421291ac3bbe74cdb",
@@ -10656,11 +10672,11 @@
       "size": 19323
     },
     "Prisma.exe": {
-      "sha256": "05f3f5e158441811031f5809bf4168dd2d2220232460dec9914b37b851214fd4",
-      "size": 29091369
+      "sha256": "cad5eb5a38cd55415247ca4bb7c1ba227bfb2120e730232c2ab53bcd8e2ccf86",
+      "size": 29092250
     },
     "versao.txt": {
-      "sha256": "69cd84998732b964b8b9c218f595f2aa1c438cd71d725a2542227075cd721969",
+      "sha256": "304f9e34c09458f86567d79ef7b4c6d17cf3a2c117300bef245219953b50e72e",
       "size": 4
     }
   }

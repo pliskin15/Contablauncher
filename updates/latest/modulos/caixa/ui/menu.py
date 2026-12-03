@@ -184,6 +184,7 @@ class MenuPrincipal(QWidget):
         ("\uE895", "Conciliação",          "Cartões, PIX QR Code e Maquineta",        "conciliacao"),
         ("\uE825", "Cofre",                "Depósitos e créditos das suas lojas no mês", "cofre"),
         ("\uE9D5", "Controle de Lojas",    "Painel de perfis e status de entrega",    "controle_lojas"),
+        ("\uE8A5", "Controle de Termos (TESTE)", "Em teste: não usar ainda",  "controle_termos"),
         ("\uE9D2", "Análise",              "Resultado mensal por loja e regional",    "analise"),
         ("\uE8F1", "Livro Fiscal",         "Relatórios e análise contábil",           "livro_fiscal"),
         ("\uE707", "Mapa de Lojas",        "Lojas por regional, com CNPJ",            "mapa_lojas"),

@@ -88,6 +88,9 @@ def montar_janela(usuario: dict) -> MainWindow:
         if chave == "controle_lojas":
             from ui.controle_lojas import ControleLojaWidget
             return ControleLojaWidget(usuario)
+        if chave == "controle_termos":
+            from ui.controle_termos import ControleTermosWidget
+            return ControleTermosWidget(usuario)
         if chave == "analise":
             from ui.analise import AnaliseWidget
             return AnaliseWidget(usuario)
@@ -105,6 +108,7 @@ def montar_janela(usuario: dict) -> MainWindow:
     win.configurar(lambda: Workspace(_criar_tela, _titulo_de))
     win.configurar_voltar(usuario)
     win.configurar_resumo(usuario)
+    win.configurar_novidades(usuario)
     return win
 
 

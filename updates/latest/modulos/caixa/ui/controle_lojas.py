@@ -186,8 +186,22 @@ class PlanilhaPerfil(QWidget):
         bv = _btn("← Voltar", largura=90); bv.setObjectName("btn_secundario"); bv.clicked.connect(self.voltar)
         hdr.addWidget(lbl); hdr.addStretch(); hdr.addWidget(bv)
         root.addLayout(hdr)
-        root.addWidget(_legenda())
-        root.addWidget(_sep())
+
+        # Abas: status de entrega (planilha de sempre) | fechamento enviado pelas lojas na web
+        from PyQt6.QtWidgets import QTabWidget
+        self._abas = QTabWidget(); self._abas.setDocumentMode(True)
+        self._abas.setStyleSheet(f"QTabBar::tab {{ padding:6px 16px; font-size:9pt; }}"
+                                 f"QTabBar::tab:selected {{ color:{C['ACENTO']}; font-weight:700; }}")
+        aba_status = QWidget(); status_lay = QVBoxLayout(aba_status)
+        status_lay.setContentsMargins(0,6,0,0); status_lay.setSpacing(6)
+        self._abas.addTab(aba_status, "Status de entrega")
+        self._aba_fechamento = QWidget(); QVBoxLayout(self._aba_fechamento).setContentsMargins(0,6,0,0)
+        self._abas.addTab(self._aba_fechamento, "Fechamento das lojas (TESTE)")
+        self._abas.currentChanged.connect(self._abrir_aba_fechamento)
+        self._faixas: dict[str, tuple[int, int]] = {}
+        root.addWidget(self._abas, 1)
+        status_lay.addWidget(_legenda())
+        status_lay.addWidget(_sep())
 
         # Dados do mês
         mes_full = self._perfil.get("mes","")
@@ -254,6 +268,7 @@ class PlanilhaPerfil(QWidget):
                 fim_v = min(n_dias, int(v.get("fim", n_dias)))
             except (TypeError, ValueError):
                 ini_v, fim_v = 1, n_dias
+            self._faixas[normalizar_loja_valor(nome)] = (ini_v, fim_v)
 
             row_lay = QHBoxLayout(); row_lay.setSpacing(1)
 
@@ -356,7 +371,7 @@ class PlanilhaPerfil(QWidget):
 
         splitter.addWidget(right)
         splitter.setSizes([900, 380])
-        root.addWidget(splitter, 1)
+        status_lay.addWidget(splitter, 1)
 
         # Botões de ação
         btn_row = QHBoxLayout()
@@ -365,9 +380,22 @@ class PlanilhaPerfil(QWidget):
         btn_row.addWidget(btn_salvar)
 
         btn_row.addStretch()
-        root.addLayout(btn_row)
+        status_lay.addLayout(btn_row)
 
     # ── Slots ────────────────────────────────────────────────────────────────
+
+    def _abrir_aba_fechamento(self, indice):
+        """A grade do fechamento só é montada (e a web consultada) quando a aba é aberta."""
+        if self._abas.widget(indice) is not self._aba_fechamento or getattr(self, "_grade_fech", None):
+            return
+        from ui.fechamento_web import GradeFechamento
+        self._grade_fech = GradeFechamento(self._perfil, self._usuario, self._faixas, self)
+        self._aba_fechamento.layout().addWidget(self._grade_fech)
+
+    def mostrar_dia_fechamento(self, fechamento_id):
+        """Vai para a aba Fechamento já com o dia aberto (no lugar do calendário)."""
+        self._abas.setCurrentWidget(self._aba_fechamento)      # monta a grade, se ainda não montou
+        self._grade_fech.abrir_dia(fechamento_id)
 
     def _on_status_alterado(self, loja_nome, dia_str, novo_status):
         """Atualiza o dict do perfil em memória."""
@@ -714,6 +742,44 @@ class ControleLojaWidget(QWidget):
 
     def _on_dados(self,lojas,perfis,vales):
         self._lojas=lojas; self._perfis=perfis; self._vales=vales; self._rebuild()
+        pendente, self._dia_pendente = getattr(self, "_dia_pendente", None), None
+        if pendente:
+            self.abrir_dia_fechamento(*pendente)
+
+    def abrir_dia_fechamento(self, loja, data_iso, fechamento_id):
+        """Vindo das novidades: abre o perfil do mês que responde pela loja no dia, aba Fechamento, no dia."""
+        if not self._perfis and self._worker.isRunning():
+            self._dia_pendente = (loja, data_iso, fechamento_id)   # perfis ainda carregando
+            return
+        perfil = self._perfil_do_dia(str(loja), data_iso)
+        if perfil is None:
+            mes = f"{MESES_PTBR[int(data_iso[5:7]) - 1]}/{data_iso[:4]}"
+            QMessageBox.information(self, "Fechamento",
+                                    f"A loja {loja} não está em nenhum perfil seu de {mes} (no dia {data_iso[8:10]}).")
+            return
+        self._abrir_plan(perfil)
+        self._tela_plan.mostrar_dia_fechamento(fechamento_id)
+
+    def _perfil_do_dia(self, loja, data_iso):
+        mes = f"{MESES_PTBR[int(data_iso[5:7]) - 1]}/{data_iso[:4]}"
+        dia = int(data_iso[8:10])
+        username = self._usuario.get("username", "")
+        candidatos = []
+        for p in self._perfis:
+            if p.get("mes") != mes:
+                continue
+            if not any(normalizar_loja_valor(l.get("loja", "")) == loja for l in p.get("lojas") or []):
+                continue
+            ent = next((e for e in p.get("planilha") or [] if normalizar_loja_valor(e.get("loja", "")) == loja), {})
+            v = ent.get("vigencia") or {}
+            try:
+                if not int(v.get("ini", 1)) <= dia <= int(v.get("fim", 31)):
+                    continue
+            except (TypeError, ValueError):
+                pass
+            candidatos.append(p)
+        candidatos.sort(key=lambda p: p.get("usuario_dono", "") != username)   # os meus primeiro
+        return candidatos[0] if candidatos else None
 
     def _rebuild(self):
         novo=PainelPerfis(self._perfis,self._lojas,self._usuario,self)

@@ -40,6 +40,24 @@ class MainWindow(JanelaModulo):
         """Liga o resumo do mês do cabeçalho aos perfis do usuário (atualiza a cada 10 min)."""
         self.header.resumo.iniciar(usuario)
 
+    def configurar_novidades(self, usuario: dict | None) -> None:
+        """Sininho das novidades das lojas (Plataforma Web), à esquerda do botão "Módulos"."""
+        if not usuario:
+            return
+        from ui.fechamento_web import BotaoNovidades
+        self.novidades = BotaoNovidades(usuario)
+        lay = self.header.layout()
+        lay.insertWidget(lay.indexOf(self.header.btn_modulos), self.novidades)
+        self.novidades.abrir_dia.connect(self._abrir_dia_fechamento)
+
+    def _abrir_dia_fechamento(self, msg: dict) -> None:
+        """Novidade clicada → Controle de Lojas → perfil do mês com a loja → aba Fechamento, no dia."""
+        self.ir_para("controle_lojas")
+        ws = self.workspace_atual()
+        tela = getattr(ws, "_telas", {}).get("controle_lojas") if ws else None
+        if tela is not None and hasattr(tela, "abrir_dia_fechamento"):
+            tela.abrir_dia_fechamento(msg["loja"], msg["data"], msg["fechamento_id"])
+
     def configurar_voltar(self, usuario: dict) -> None:
         """Botão "Módulos" se o usuário acessa os dois módulos do Prisma."""
         try:
