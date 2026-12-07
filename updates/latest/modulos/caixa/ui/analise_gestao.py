@@ -225,7 +225,7 @@ class AbaGestao(QWidget):
     auditor_selecionado = pyqtSignal(str)
 
     COLS = ["Auditor", "Lojas", "Dias válidos", "% Conclusão", "Δ concl.", "Pontualidade", "Δ pont.",
-            "Atraso médio (d)", "Pend. abertas", "Pend. vencidas", "Idade pend. (d)"]
+            "Atraso médio (d)", "Pend. abertas", "Pend. vencidas", "Idade pend. (d)", "Sem lanç. vencido"]
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -242,7 +242,8 @@ class AbaGestao(QWidget):
         self._kpis = QHBoxLayout(); self._kpis.setSpacing(10)
         lay.addLayout(self._kpis)
         dica = QLabel(
-            "Pontualidade = dias finalizados dentro do prazo ÷ (finalizados + pendências já vencidas). "
+            "Pontualidade = dias finalizados dentro do prazo ÷ (finalizados + pendências já vencidas + dias sem lançamento "
+            "com prazo vencido). Dia em branco ou \"Não iniciada\" depois do prazo conta como atraso. "
             "Pendência ainda no prazo não entra: ainda não tem veredito. Prazo: 2 dias, sem contar domingos. "
             "Variações (Δ) são em pontos percentuais contra o mês anterior.")
         dica.setWordWrap(True)
@@ -280,8 +281,9 @@ class AbaGestao(QWidget):
         lay.addLayout(graf)
 
         lay.addWidget(_label_sec("Lojas que exigem atenção"))
-        self._tbl_at = _TabelaEncadeada(0, 6)
-        self._tbl_at.setHorizontalHeaderLabels(["Loja", "Regional", "Auditor", "Pend. vencidas", "Finalizadas c/ atraso", "Pontualidade"])
+        self._tbl_at = _TabelaEncadeada(0, 7)
+        self._tbl_at.setHorizontalHeaderLabels(["Loja", "Regional", "Auditor", "Pend. vencidas", "Sem lanç. vencido",
+                                                "Finalizadas c/ atraso", "Pontualidade"])
         self._tbl_at.verticalHeader().setVisible(False)
         self._tbl_at.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self._tbl_at.setAlternatingRowColors(True)
@@ -343,7 +345,7 @@ class AbaGestao(QWidget):
         t_c, c_c = _txt_delta(d_conc); t_p, c_p = _txt_delta(d_pont)
         pont = g["pontualidade"]
         cards = [
-            _card_gestao("Auditores com lançamento", len(aud), f"{sum(a['lojas'] for a in aud)} lojas atendidas"),
+            _card_gestao("Auditores no mês", len(aud), f"{sum(a['lojas'] for a in aud)} lojas atendidas"),
             _card_gestao("Dias válidos", f"{g['dias_validos']:,}".replace(",", "."), f"{g['concluidos']:,} concluídos".replace(",", ".")),
             _card_gestao("% Conclusão", f"{g['pct_conclusao']:.1f}%", t_c, C["CIANO"], c_c),
             _card_gestao("Pontualidade", "—" if pont is None else f"{pont:.1f}%", t_p, _cor_pont(pont), c_p),
@@ -372,6 +374,8 @@ class AbaGestao(QWidget):
                 self._celula(str(a["pend_vencidas"]), a["pend_vencidas"], C["NEGATIVO"] if a["pend_vencidas"] else None, negrito=bool(a["pend_vencidas"])),
                 self._celula(f"{a['idade_pend']:.1f}" if a["pend_vencidas"] else "—", a["idade_pend"] if a["pend_vencidas"] else 0,
                              C["NEGATIVO"] if a["idade_pend"] >= 15 else None),
+                self._celula(str(a["sem_lancamento"]), a["sem_lancamento"], C["NEGATIVO"] if a["sem_lancamento"] else None,
+                             negrito=bool(a["sem_lancamento"])),
             ]
             for c, it in enumerate(vals): self._tbl.setItem(r, c, it)
         self._tbl.setSortingEnabled(True)
@@ -390,6 +394,8 @@ class AbaGestao(QWidget):
                 self._celula(x["regional"], None, dir=False),
                 self._celula(x["auditor"], None, dir=False),
                 self._celula(str(x["pend_vencidas"]), x["pend_vencidas"], C["NEGATIVO"] if x["pend_vencidas"] else None),
+                self._celula(str(x.get("sem_lancamento", 0)), x.get("sem_lancamento", 0),
+                             C["NEGATIVO"] if x.get("sem_lancamento") else None),
                 self._celula(str(x["atrasados"]), x["atrasados"], C["ALERTA"] if x["atrasados"] else None),
                 self._celula("—" if pt is None else f"{pt:.1f}%", pt, _cor_pont(pt)),
             ]): self._tbl_at.setItem(r, c, it)
@@ -397,7 +403,7 @@ class AbaGestao(QWidget):
         self._tbl_at.sortItems(3, Qt.SortOrder.DescendingOrder)      # mais pendências vencidas primeiro
         self._tbl_at.setFixedHeight(min(60 + 30 * min(len(at), 15), 520))
         if len(at) > 15:
-            self._lbl_mais.setText(f"Mostrando as 15 de {len(at)} lojas com atraso ou pendência vencida — a lista completa vai no Excel.")
+            self._lbl_mais.setText(f"Mostrando as 15 de {len(at)} lojas com atraso, pendência vencida ou dia sem lançamento — a lista completa vai no Excel.")
 
     def _graficos(self, aud):
         com_pont = [a for a in aud if a["pontualidade"] is not None]
@@ -417,14 +423,15 @@ class AbaGestao(QWidget):
         ordem = sorted(aud, key=lambda a: a["dias_validos"])
         nomes = [a["auditor"] for a in ordem]
         series = [("no_prazo", "Finalizados no prazo", "#00c97a"), ("atrasados", "Finalizados c/ atraso", "#ffb830"),
-                  ("pend_no_prazo", "Pendência no prazo", "#4f7cff"), ("pend_vencidas", "Pendência vencida", "#ff4d6a")]
+                  ("pend_no_prazo", "Pendência no prazo", "#4f7cff"), ("pend_vencidas", "Pendência vencida", "#ff4d6a"),
+                  ("sem_lancamento", "Sem lançamento vencido", "#ff9ecf")]
         fig2, ax2 = plt.subplots(figsize=(5.4, max(3.2, len(nomes) * 0.55 + 1.2)))
         esq = [0] * len(nomes)
         for chave, rot, cor in series:
             v = [a[chave] for a in ordem]
             ax2.barh(nomes, v, left=esq, color=cor, edgecolor=GRID, height=0.62, label=rot)
             esq = [e + x for e, x in zip(esq, v)]
-        ax2.set_title("Composição dos dias lançados"); ax2.grid(False)
+        ax2.set_title("Composição dos dias com prazo"); ax2.grid(False)
         ax2.grid(True, axis="x", color=GRID, alpha=0.5, linewidth=0.6)
         ax2.legend(loc="lower right", fontsize=7, facecolor=BG, edgecolor=GRID, labelcolor=FG, framealpha=1.0)
         self._g_comp.layout().addWidget(_canvas(fig2))
@@ -446,10 +453,12 @@ class AbaGestao(QWidget):
                 "Δ pontualidade (pp)": None if a["delta_pont"] is None else round(a["delta_pont"], 1),
                 "Atraso médio (dias)": round(a["atraso_medio"], 1), "Pend. no prazo": a["pend_no_prazo"],
                 "Pend. vencidas": a["pend_vencidas"], "Idade pend. vencidas (dias)": round(a["idade_pend"], 1),
+                "Sem lançamento vencido": a["sem_lancamento"],
             } for a in aud])
             df_l = pd.DataFrame([{
                 "Loja": x["loja"], "Regional": x["regional"], "Auditor": x["auditor"],
-                "Pend. vencidas": x["pend_vencidas"], "Finalizadas c/ atraso": x["atrasados"],
+                "Pend. vencidas": x["pend_vencidas"], "Sem lançamento vencido": x.get("sem_lancamento", 0),
+                "Finalizadas c/ atraso": x["atrasados"],
                 "Pontualidade (%)": None if x["pontualidade"] is None else round(x["pontualidade"], 1),
             } for x in (self._gestao.get("atencao") or [])])
             abas = {"Auditores": df_a, "Lojas com atenção": df_l}

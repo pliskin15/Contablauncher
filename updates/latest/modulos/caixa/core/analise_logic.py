@@ -35,6 +35,20 @@ def _somar_dias_sem_domingo(data_ini, dias):
         if atual.weekday() != 6: contados += 1
     return atual
 
+_SEM_LANCAMENTO = ("", "NÃO INICIADA", "NAO INICIADA")
+
+
+def _sem_lancamento_vencido(status_norm, ano, mes_num, d, prazo_dias=2, hoje=None):
+    """Dia sem lançamento (em branco ou "Não iniciada") cujo prazo já passou:
+    devolve quantos dias passou do prazo; senão None. Conta contra a pontualidade."""
+    import datetime as _dt
+    if status_norm not in _SEM_LANCAMENTO:
+        return None
+    prazo = _somar_dias_sem_domingo(datetime(ano, mes_num, d), prazo_dias).date()
+    hoje = hoje or _dt.date.today()
+    return (hoje - prazo).days if hoje > prazo else None
+
+
 def _classificar_dia(loja_dict, ano, mes_num, d, prazo_dias=2):
     import datetime as _dt
     data_ref = _dt.date(ano, mes_num, d)
@@ -90,7 +104,8 @@ def agregar(perfis_docs, mes, ano, incluir_goodcard=True, reg_filtro=None, vig_m
 
     geral = {"dias_validos":0,"finalizados":0,"soma_atraso":0,"soma_idade_pend":0,
              "sem_pend_dentro":0,"sem_pend_fora":0,
-             "com_pend_dentro":0,"com_pend_fora":0,"goodcard_vencidos":0}
+             "com_pend_dentro":0,"com_pend_fora":0,"goodcard_vencidos":0,
+             "sem_lanc_fora":0}   # dia sem lançamento com prazo vencido (conta como atraso)
     regionais = {}; lojas = {}
     pend_geral = Counter(); pend_nivel_geral = Counter()
 
@@ -140,7 +155,12 @@ def agregar(perfis_docs, mes, ano, incluir_goodcard=True, reg_filtro=None, vig_m
                 geral["dias_validos"]             += 1
 
                 cat, pend, niv, _, dias_fora = _classificar_dia(loja_full, ano, mes_num, d, 2)
-                if cat is None: continue
+                if cat is None:
+                    if _sem_lancamento_vencido(st, ano, mes_num, d, 2) is not None:
+                        lojas[(reg,nome)]["sem_lanc_fora"] += 1
+                        regionais[reg]["sem_lanc_fora"]    += 1
+                        geral["sem_lanc_fora"]             += 1
+                    continue
 
                 lojas[(reg,nome)]["finalizados"] += 1
                 regionais[reg]["finalizados"]    += 1
@@ -195,11 +215,13 @@ def _metricas(g: dict) -> dict:
     atrasados = g.get("sem_pend_fora", 0)        # finalizado fora do prazo
     pend_ok   = g.get("com_pend_dentro", 0)      # pendência ainda dentro do prazo
     pend_venc = g.get("com_pend_fora", 0)        # pendência com prazo vencido
+    sem_lanc  = g.get("sem_lanc_fora", 0)        # dia sem lançamento com prazo vencido
     concl     = no_prazo + atrasados
-    decididos = no_prazo + atrasados + pend_venc  # dias com "veredito" de prazo
+    decididos = no_prazo + atrasados + pend_venc + sem_lanc  # dias com "veredito" de prazo
     return {
         "dias_validos":  dv, "concluidos": concl, "no_prazo": no_prazo, "atrasados": atrasados,
         "pend_no_prazo": pend_ok, "pend_vencidas": pend_venc, "pend_abertas": pend_ok + pend_venc,
+        "sem_lancamento": sem_lanc,
         "atraso_medio": (g.get("soma_atraso", 0) / atrasados) if atrasados else 0.0,        # dias, dos finalizados fora do prazo
         "idade_pend":   (g.get("soma_idade_pend", 0) / pend_venc) if pend_venc else 0.0,  # dias, das pendências vencidas
         "pct_conclusao": (concl / dv * 100.0) if dv else 0.0,
@@ -220,7 +242,7 @@ def _por_auditor(perfis, mes, ano, vig_map, incluir_goodcard=True) -> dict:
     out = {}
     for dono, lst in sorted(grupos.items()):
         g, _, lojas, _, _ = agregar(lst, mes, ano, incluir_goodcard, vig_map=vig_map)
-        if g["finalizados"] > 0:
+        if g["finalizados"] > 0 or g["sem_lanc_fora"] > 0:   # quem não lançou nada também aparece
             out[dono] = (_metricas(g), lojas)
     return out
 
@@ -250,23 +272,24 @@ def calcular_gestao(perfis, mes, ano, incluir_goodcard=True) -> dict:
         })
         for (reg, nome), d in lojas.items():
             venc, atras = d.get("com_pend_fora", 0), d.get("sem_pend_fora", 0)
-            if venc + atras > 0:
+            sem = d.get("sem_lanc_fora", 0)
+            if venc + atras + sem > 0:
                 mm = _metricas(d)
                 atencao.append({"loja": nome, "regional": reg, "auditor": dono,
-                                "pend_vencidas": venc, "atrasados": atras,
+                                "pend_vencidas": venc, "atrasados": atras, "sem_lancamento": sem,
                                 "pontualidade": mm["pontualidade"]})
-    atencao.sort(key=lambda r: (-(r["pend_vencidas"] * 2 + r["atrasados"]), r["loja"]))
+    atencao.sort(key=lambda r: (-((r["pend_vencidas"] + r["sem_lancamento"]) * 2 + r["atrasados"]), r["loja"]))
 
     # geral = soma dos auditores (cada dia pertence a um auditor, já com trocas)
     def _somar(dic):
         tot = {k: 0 for k in ("dias_validos", "sem_pend_dentro", "sem_pend_fora", "com_pend_dentro",
-                              "com_pend_fora", "soma_atraso", "soma_idade_pend")}
+                              "com_pend_fora", "soma_atraso", "soma_idade_pend", "sem_lanc_fora")}
         for m, _ in dic.values():
             tot["soma_atraso"]     += m["atraso_medio"] * m["atrasados"]
             tot["soma_idade_pend"] += m["idade_pend"] * m["pend_vencidas"]
             tot["dias_validos"]    += m["dias_validos"];    tot["sem_pend_dentro"] += m["no_prazo"]
             tot["sem_pend_fora"]   += m["atrasados"];       tot["com_pend_dentro"] += m["pend_no_prazo"]
-            tot["com_pend_fora"]   += m["pend_vencidas"]
+            tot["com_pend_fora"]   += m["pend_vencidas"];   tot["sem_lanc_fora"]   += m["sem_lancamento"]
         return _metricas(tot)
 
     return {"auditores": auditores, "atencao": atencao, "geral": _somar(atual),
