@@ -29,6 +29,22 @@ from ui.memorando_cards import _build_card_prazo, _build_card_receb, _build_card
 # ABA MEMORANDO
 # ─────────────────────────────────────────────────────────────────────────────
 
+def _aviso_acerto_estoque(acerto: dict):
+    """Faixa de alerta quando o memorando tem Devolução ou Venda - Acerto de Estoque (None se não tiver)."""
+    itens = [(k, v) for k, v in acerto.items() if v]
+    if not itens:
+        return None
+    linhas = "\n".join(f"   • {k} - ACERTO DE ESTOQUE: {_fmt(v)}" for k, v in itens)
+    lb = QLabel("⚠ Este memorando tem acerto de estoque:\n" + linhas +
+                "\nConfira o lançamento no Razão antes de fechar o caixa.")
+    lb.setObjectName("aviso_acerto_estoque")
+    lb.setWordWrap(True)
+    lb.setStyleSheet(f"color:{C['ALERTA']};background:{_css(C['ALERTA_BG'])};"
+                     f"border:1px solid {C['ALERTA']};border-radius:8px;"
+                     "padding:10px 12px;font-size:10pt;font-weight:600;")
+    return lb
+
+
 class AbaMemoranado(QWidget):
     memo_state_atualizado = pyqtSignal(dict)
 
@@ -177,6 +193,9 @@ class AbaMemoranado(QWidget):
         self._btn_exec.setEnabled(True)
         self._lbl_status.setText("✔ Concluído")
         self._limpar()
+        aviso = _aviso_acerto_estoque(r.get("acerto_estoque") or {})
+        if aviso is not None:
+            self._inner_lay.addWidget(aviso)
         # Recebimentos detalhados e Análise de remessas lado a lado (aproveita a largura da tela)
         par = QWidget()
         par_lay = QHBoxLayout(par); par_lay.setContentsMargins(0, 0, 0, 0); par_lay.setSpacing(12)
@@ -217,11 +236,25 @@ class AbaDinheiroRemetido(QWidget):
         lbl.setStyleSheet(f"color:{C['TEXTO_SEC']};font-size:9pt;background:transparent;border:none;")
         self._e = _campo_ro(); self._e.setPlaceholderText("Razão Modelo I — Conta 6 (Excel)...")
         btn = _btn_sec("Selecionar...", largura=110)
-        btn.clicked.connect(lambda: (
-            lambda p: self._e.setText(p) if p else None
-        )(QFileDialog.getOpenFileName(self,"Excel",filter="Excel (*.xlsx *.xls)")[0]))
+        btn.clicked.connect(self._sel_excel)
         row.addWidget(lbl); row.addWidget(self._e); row.addWidget(btn)
         root.addLayout(row)
+
+        # Fundo de troco: o que passa dele no saldo anterior também tem de ser remetido
+        fr = QHBoxLayout(); fr.setSpacing(8)
+        lf = QLabel("Fundo de troco")
+        lf.setStyleSheet(f"color:{C['TEXTO_SEC']};font-size:9pt;background:transparent;border:none;")
+        self._e_fundo = QLineEdit(); self._e_fundo.setFixedWidth(120)
+        self._e_fundo.setPlaceholderText("ex: 500,00")
+        self._e_fundo.setToolTip(
+            "Valor que a loja guarda no caixa (conta 6).\n"
+            "O saldo anterior acima dele é somado ao remetido do primeiro dia.\n"
+            "Vazio = considera todo o saldo anterior como fundo.")
+        self._lbl_fundo = QLabel("")
+        self._lbl_fundo.setStyleSheet(f"color:{C['TEXTO_SEC']};font-size:8.5pt;background:transparent;border:none;")
+        fr.addWidget(lf); fr.addWidget(self._e_fundo); fr.addSpacing(8); fr.addWidget(self._lbl_fundo); fr.addStretch()
+        root.addLayout(fr)
+        self._filial = ""
 
         br = QHBoxLayout(); br.setSpacing(8)
         self._bex = _btn_exec()
@@ -252,11 +285,49 @@ class AbaDinheiroRemetido(QWidget):
             if item.widget(): item.widget().deleteLater()
         self._lbl_s.clear()
 
+    @staticmethod
+    def _settings():
+        from PyQt6.QtCore import QSettings
+        return QSettings("Prisma", "Caixa")
+
+    def _sel_excel(self):
+        p = QFileDialog.getOpenFileName(self, "Excel", filter="Excel (*.xlsx *.xls)")[0]
+        if not p:
+            return
+        self._e.setText(p)
+        self._filial = ""; self._lbl_fundo.clear()
+        try:
+            from core.calculos_vendas import ler_cabecalho_razao
+            cab = ler_cabecalho_razao(p)
+        except Exception:
+            log.exception("Erro ao ler cabeçalho do Razão")
+            return
+        self._filial = cab["filial"]
+        salvo = self._settings().value(f"fundo_troco/{self._filial}", "") if self._filial else ""
+        self._e_fundo.setText(str(salvo or ""))
+        sa = cab["saldo_anterior"]
+        info = f"Filial {self._filial or '?'}"
+        if sa is not None:
+            info += f" · saldo anterior {_fmt(sa)}"
+        if not salvo:
+            info += " · informe o fundo desta loja"
+        self._lbl_fundo.setText(info)
+
     def _calc(self):
         c = self._e.text().strip()
         if not c: QMessageBox.warning(self,"Aviso","Selecione o arquivo Excel."); return
+        txt = self._e_fundo.text().strip()
+        fundo = None
+        if txt:
+            from core.helpers import parse_brl_to_float
+            t = txt.replace("R$", "").strip()
+            if "," not in t and t.count(".") == 1:      # aceita 500.00 também
+                t = t.replace(".", ",")
+            fundo = parse_brl_to_float(t)
+            if self._filial:
+                self._settings().setValue(f"fundo_troco/{self._filial}", txt)
         self._bex.setEnabled(False); self._pb.show(); self._lbl_s.setText("Calculando...")
-        self._worker = DinheiroWorker(c)
+        self._worker = DinheiroWorker(c, fundo)
         self._worker.concluido.connect(self._ok)
         self._worker.erro.connect(self._err)
         self._worker.start()
@@ -273,6 +344,10 @@ class AbaDinheiroRemetido(QWidget):
             ("Total Remetido", r["total_periodo"],          C["CIANO"]),
             ("Sucata",         r["sucata_total"],            C["TEXTO"]),
             ("Total Anterior", r["total_anterior_val"] or 0, C["TEXTO_SEC"]),
+            ("Fundo de Troco", r["fundo_troco"] if r.get("fundo_troco") is not None
+                               else (r["total_anterior_val"] or 0), C["TEXTO_SEC"]),
+            ("Sobra a Remeter", r.get("sobra_anterior") or 0,
+                               C["NEGATIVO"] if r.get("sobra_anterior") else C["TEXTO_SEC"]),
             ("Saldo Final",    r["total_saldo_final_val"] or 0, C["TEXTO_SEC"]),
         ]:
             cell = QFrame()
@@ -287,6 +362,17 @@ class AbaDinheiroRemetido(QWidget):
                 "font-family:Consolas,monospace;background:transparent;border:none;")
             cl.addWidget(lt); cl.addWidget(lv); row_h.addWidget(cell, 1)
         lay.addLayout(row_h)
+        if r.get("fundo_troco") is None:
+            nota = "Fundo de troco não informado: o saldo anterior inteiro foi tratado como fundo."
+        elif r.get("sobra_anterior"):
+            nota = (f"Saldo anterior {_fmt(r['total_anterior_val'] or 0)} − fundo {_fmt(r['fundo_troco'])} = "
+                    f"{_fmt(r['sobra_anterior'])}, somado ao remetido do primeiro dia.")
+        else:
+            nota = ""
+        if nota:
+            ln = QLabel(nota); ln.setWordWrap(True)
+            ln.setStyleSheet(f"color:{C['TEXTO_SEC']};font-size:8.5pt;background:transparent;border:none;")
+            lay.addWidget(ln)
         self._inner_lay.addWidget(frame)
 
         # Card único: remetido por dia (calculado) × lançamentos "DINHEIRO REMETIDO" no Razão

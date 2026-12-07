@@ -6,7 +6,7 @@ from ui.workers_base import WorkerCancelavel
 from PyQt6.QtCore import QThread, pyqtSignal
 from core.calculos_memorando import (
     calcular_devolucoes_e_sucata_entradas, calcular_recebimentos_detalhados,
-    calcular_saidas_diversas, calcular_vendas,
+    calcular_saidas_diversas, calcular_vendas, valores_acerto_estoque,
 )
 from core.calculos_remessas import calcular_remessas
 from core.calculos_vendas import calcular_dinheiro_remetido
@@ -61,6 +61,7 @@ class MemorandoWorker(WorkerCancelavel):
             "receb":receb,"total_geral_receb":tr,"saidas":saidas,"total_geral_saidas":ts,
             "dev_sucata":dev,"remessas":remessas,"valores_prazo":vp,
             "loja":self._loja,"data":self._data,
+            "acerto_estoque":valores_acerto_estoque(df),
         })
 
     def _upsert(self, df, loja, data):
@@ -85,14 +86,16 @@ class MemorandoWorker(WorkerCancelavel):
 class DinheiroWorker(QThread):
     concluido = pyqtSignal(dict)
     erro      = pyqtSignal(str)
-    def __init__(self, caminho): super().__init__(); self._c = caminho
+    def __init__(self, caminho, fundo_troco=None):
+        super().__init__(); self._c = caminho; self._fundo = fundo_troco
     def run(self):
         try:
-            r = calcular_dinheiro_remetido(self._c)
+            r = calcular_dinheiro_remetido(self._c, fundo_troco=self._fundo)
             self.concluido.emit({
                 "por_dia":r[0],"total_periodo":r[1],"total_anterior_val":r[2],
                 "total_saldo_final_val":r[3],"sucata_total":r[4],"valor_lancado_dr":r[5],
                 "valor_ajustado":r[6],"status_dr":r[7],"linhas_dr":r[8],
+                "sobra_anterior":r[9],"fundo_troco":r[10],"filial":r[11],
             })
         except Exception as e:
             log.exception("Erro em %s", __name__)

@@ -11,19 +11,52 @@ import pandas as pd
 from core.helpers import to_number_safe
 
 
+def _filial_do_cabecalho(df: pd.DataFrame) -> str:
+    """Número da filial na linha 'FILIAL' do cabeçalho do Razão Modelo I ('' se não achar)."""
+    for i in range(min(len(df), 10)):
+        if str(df.iat[i, 0]).strip().upper() == "FILIAL" and df.shape[1] > 1:
+            v = df.iat[i, 1]
+            if pd.isna(v):
+                return ""
+            s = str(v).strip()
+            return s[:-2] if s.endswith(".0") else s
+    return ""
+
+
+def ler_cabecalho_razao(caminho: str) -> dict:
+    """Filial e saldo anterior do Razão (para a tela sugerir o fundo de troco antes do cálculo)."""
+    df = pd.read_excel(caminho, header=None)
+    texto = (
+        df.apply(lambda s: " ".join("" if pd.isna(v) else str(v) for v in s), axis=1)
+        .str.upper()
+    )
+    mask = texto.str.contains(r"\bTOTAL\s+ANTERIOR\b", regex=True, na=False)
+    saldo = float(to_number_safe(df[2]).where(mask).sum()) if mask.any() else None
+    return {"filial": _filial_do_cabecalho(df), "saldo_anterior": saldo}
+
+
 def calcular_dinheiro_remetido(
     caminho: str,
     ini_str: str = "",
     fim_str: str = "",
+    fundo_troco: float | None = None,
 ) -> tuple:
     """
     Lê o Excel contábil e calcula o dinheiro remetido por dia no período.
 
+    O saldo anterior da conta 6 é o fundo de troco da loja mais o que sobrou sem
+    remeter de dias anteriores. Essa sobra (saldo anterior − fundo_troco) também
+    precisa ser remetida e entra no primeiro dia do período, de modo que o saldo
+    final volte ao fundo. Sem fundo_troco informado, considera fundo = saldo
+    anterior (sobra zero).
+
     Retorna:
         (por_dia, total_periodo, total_anterior_val, total_saldo_final_val,
-         sucata_total, valor_lancado_dr, valor_ajustado, status_dr, linhas_dr)
+         sucata_total, valor_lancado_dr, valor_ajustado, status_dr, linhas_dr,
+         sobra_anterior, fundo_troco, filial)
     """
     df = pd.read_excel(caminho, header=None)
+    filial = _filial_do_cabecalho(df)
 
     COL_DATA          = 0
     COL_HISTORICO     = 5
@@ -107,7 +140,23 @@ def calcular_dinheiro_remetido(
         .apply(lambda x: float(x["deb"].sum() - x["cred"].sum()))
         .reset_index(name="remetido")
     )
-    total_periodo = float(por_dia["remetido"].sum()) if not por_dia.empty else 0.0
+    # ── 4b. Sobra do saldo anterior (acima do fundo de troco) ────────────────
+    if fundo_troco is None or total_anterior_val is None:
+        sobra_anterior = 0.0
+    else:
+        sobra_anterior = round(float(total_anterior_val) - float(fundo_troco), 2)
+    if sobra_anterior != 0:
+        if por_dia.empty:
+            dia1 = data_ini.date() if data_ini is not None and pd.notna(data_ini) else None
+            if dia1 is not None:
+                por_dia = pd.DataFrame({"data": [dia1], "remetido": [sobra_anterior]})
+        else:
+            por_dia = por_dia.sort_values("data").reset_index(drop=True)
+            por_dia.loc[0, "remetido"] = float(por_dia.loc[0, "remetido"]) + sobra_anterior
+
+    total_periodo = (float(por_dia["remetido"].sum()) if not por_dia.empty else 0.0)
+    if por_dia.empty:
+        total_periodo += sobra_anterior
 
     # ── 5. Sucata ─────────────────────────────────────────────────────────────
     mask_sucata  = historico_col.str.contains(r"SUCATA", regex=True, na=False) & ~eh_rodape
@@ -156,4 +205,7 @@ def calcular_dinheiro_remetido(
         valor_ajustado,
         status_dr,
         linhas_dr,
+        sobra_anterior,
+        fundo_troco,
+        filial,
     )

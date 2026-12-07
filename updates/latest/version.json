@@ -1,6 +1,6 @@
 {
-  "version": "7.4",
-  "released_at": "2026-12-03 09:28:34",
+  "version": "7.5",
+  "released_at": "2026-12-07 08:09:55",
   "base_url": "https://raw.githubusercontent.com/pliskin15/Contablauncher/updates/updates/latest",
   "files": {
     "_internal/_asyncio.pyd": {
@@ -9920,16 +9920,16 @@
       "size": 13111
     },
     "modulos/caixa/core/calculos_memorando.py": {
-      "sha256": "b2e773033d37e582152cdf315923a2a721b0067bbf19a63ff710489ce24322e3",
-      "size": 14469
+      "sha256": "384693a3d582c5a04c3777ec7b0da7d69e0d14735beeabdbeede4b73f809dde2",
+      "size": 15923
     },
     "modulos/caixa/core/calculos_remessas.py": {
       "sha256": "c117a7b21e258deca4e0b8a691fbbc1e9ed27d8a47147afd024fb65479c39cf1",
       "size": 7462
     },
     "modulos/caixa/core/calculos_vendas.py": {
-      "sha256": "2708fd2b5d7d3114d82f590cc3722e87f7d909958223c3c3f52d9dd56f9a88d4",
-      "size": 6351
+      "sha256": "b04294d138e96af8d569336a407badd3a86e956cbc08a22ed3c66f6cff6c79d5",
+      "size": 8696
     },
     "modulos/caixa/core/cancelamento.py": {
       "sha256": "3a3c5cb7e6644507c416822c31d54ae51365068fe3d87e5cfe142fb4295a2384",
@@ -10088,8 +10088,8 @@
       "size": 2645
     },
     "modulos/caixa/ui/memorando_abas.py": {
-      "sha256": "a5315ddd8982144931d9103400f09f658367471cf9042baf8dad758b2665055a",
-      "size": 38367
+      "sha256": "53054a5bbb230560d36eaae5d200777616d6d75cdbf5989d0a054a17f9e9d657",
+      "size": 42677
     },
     "modulos/caixa/ui/memorando_cards.py": {
       "sha256": "2d27801dd916334d6a3686005098711c42501c7d59af6b2a7e50e04d2560590d",
@@ -10104,8 +10104,8 @@
       "size": 10440
     },
     "modulos/caixa/ui/memorando_workers.py": {
-      "sha256": "8f0bbaea235f9ab0a532acbe89cb292a8942384df8bee8ba7ad3ac661848fff6",
-      "size": 4990
+      "sha256": "1335e5bfa99d99394d7a03fe7448650eb9d22c85d8448dd09f4417373e706daf",
+      "size": 5226
     },
     "modulos/caixa/ui/menu.py": {
       "sha256": "dd09e84fb0ee1d74a394b8c966db9accfef157663c8c7d3b7be7ea3083bb8d4c",
@@ -10676,7 +10676,7 @@
       "size": 29092250
     },
     "versao.txt": {
-      "sha256": "df73badcc46355c52046b9c6d706d31b9dd9e6c572dee23ee552a8281b026410",
+      "sha256": "4bd6ee7a952f4a9e4a244c82e658937ee84246b07ec8562fac95a1f9e387aabb",
       "size": 4
     }
   }

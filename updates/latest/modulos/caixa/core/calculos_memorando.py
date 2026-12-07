@@ -257,3 +257,25 @@ def calcular_devolucoes_e_sucata_entradas(df: pd.DataFrame) -> tuple[dict, float
     resultados.update(outros)
 
     return resultados, float(sum(resultados.values()))
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# ACERTO DE ESTOQUE (só para alertar o auditor)
+# ─────────────────────────────────────────────────────────────────────────────
+
+def valores_acerto_estoque(df: pd.DataFrame) -> dict[str, float]:
+    """
+    Valores das linhas DEVOLUCAO ACERTO DE ESTOQUE e VENDA - ACERTO DE ESTOQUE.
+
+    No memorando cada uma aparece duas vezes (uma como saída, outra como entrada,
+    com o mesmo valor): vale o maior dos dois lados. Aceita o texto grudado de
+    alguns PDFs ("DEVOLUCAOACERTODEESTOQUE").
+    """
+    chave   = df["DESCRIÇÃO"].astype(str).map(unidecode).str.upper().str.replace(r"[\s\-]+", "", regex=True)
+    entrada = pd.to_numeric(df.get("ENTRADA", 0.0), errors="coerce").fillna(0.0)
+    saida   = pd.to_numeric(df.get("SAÍDA",   0.0), errors="coerce").fillna(0.0)
+    res: dict[str, float] = {}
+    for nome, padrao in [("DEVOLUÇÃO", "DEVOLUCAOACERTODEESTOQUE"), ("VENDA", "VENDAACERTODEESTOQUE")]:
+        m = chave.str.contains(padrao, regex=False, na=False)
+        res[nome] = round(float(max(entrada[m].sum(), saida[m].sum())), 2)
+    return res
