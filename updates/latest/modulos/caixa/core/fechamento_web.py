@@ -39,6 +39,7 @@ CACHE_CONFIG = 600    # segundos
 FINALIZADO = "Finalizado"
 JUSTIFICATIVA_PENDENTE = "Justificativa pendente"
 EM_ANALISE = "Em análise"
+DOCUMENTO_RECUSADO = "Documento recusado"   # o auditor recusou documento(s); a loja reenvia
 COBRANCA_TERMO = "Cobrança de termo"
 EM_RECONFERENCIA = "Em reconferência"
 TERMO_PENDENTE = "Termo pendente"
@@ -47,11 +48,11 @@ EM_ATRASO = "Em atraso"
 DOMINGO = "Domingo"
 FUTURO = "—"
 
-LEGENDA = (FINALIZADO, JUSTIFICATIVA_PENDENTE, EM_ANALISE, COBRANCA_TERMO, EM_RECONFERENCIA,
+LEGENDA = (FINALIZADO, JUSTIFICATIVA_PENDENTE, EM_ANALISE, DOCUMENTO_RECUSADO, COBRANCA_TERMO, EM_RECONFERENCIA,
            TERMO_PENDENTE, AGUARDANDO_ENVIO, EM_ATRASO, DOMINGO)
 COM_AUDITOR = (EM_ANALISE, EM_RECONFERENCIA)
 CORES = {
-    FINALIZADO: "#1ca61c", JUSTIFICATIVA_PENDENTE: "#ff8c00", EM_ANALISE: "#2f6fdb",
+    FINALIZADO: "#1ca61c", JUSTIFICATIVA_PENDENTE: "#ff8c00", EM_ANALISE: "#2f6fdb", DOCUMENTO_RECUSADO: "#c25a00",
     COBRANCA_TERMO: "#c2185b", EM_RECONFERENCIA: "#0e9aa7", TERMO_PENDENTE: "#6a0dad",
     AGUARDANDO_ENVIO: "#f4b6c2", EM_ATRASO: "#e02424", DOMINGO: "#2b2f38",
 }
@@ -162,11 +163,28 @@ def concluir(id_: int, auditor: str, parecer: str, valores: dict[str, str], reti
     return _pedir("POST", f"/fechamento/{id_}/auditoria", json=corpo).json()
 
 
-def baixar_pdf(id_: int, tipo: str, termo_id: str | None = None) -> Path:
-    """Salva o PDF (memorando, termo antigo ou um termo por colaborador) numa pasta temporária."""
+def conferir_documento(id_: int, auditor: str, tipo: str, situacao: str, motivo: str = "") -> dict:
+    """Aceita ou recusa um documento da loja (na análise). Devolve o dia atualizado."""
+    corpo = {"auditor": auditor, "tipo": tipo, "situacao": situacao, "motivo": motivo}
+    return _pedir("POST", f"/fechamento/{id_}/documentos/conferencia", json=corpo).json()
+
+
+def devolver_documentos(id_: int, auditor: str) -> dict:
+    """Devolve à loja os documentos recusados (o dia vai para a correção). Devolve o dia atualizado."""
+    return _pedir("POST", f"/fechamento/{id_}/documentos/devolver", json={"auditor": auditor}).json()
+
+
+def baixar_pdf(id_: int, tipo: str, termo_id: str | None = None, doc_id: str | None = None) -> Path:
+    """Salva o PDF numa pasta temporária: memorando, termo antigo, um termo por colaborador (termo_id),
+    um comprovante da loja (tipo "documento" + doc_id) ou todos os documentos do dia (tipo "documentos")."""
     if termo_id:
         r = _pedir("GET", f"/fechamento/{id_}/termo/{termo_id}")
         tipo = f"termo_{termo_id}"
+    elif tipo == "documento" and doc_id:
+        r = _pedir("GET", f"/fechamento/{id_}/documento/{doc_id}")
+        tipo = f"documento_{doc_id}"
+    elif tipo == "documentos":
+        r = _pedir("GET", f"/fechamento/{id_}/documentos.pdf")
     else:
         r = _pedir("GET", f"/fechamento/{id_}/arquivo/{tipo}")
     destino = Path(tempfile.gettempdir()) / "Prisma_fechamento" / f"{tipo}_{id_}.pdf"

@@ -4,8 +4,9 @@ ui/fechamento_web.py — telas do auditor para o fechamento de caixa enviado pel
   GradeFechamento       aba "Fechamento das lojas" na planilha do perfil (Controle de Lojas):
                         lojas × dias com a situação de cada dia; clique no dia troca o calendário
                         pela tela do dia (com "← Voltar ao calendário").
-  TelaDiaFechamento     o dia da loja: memorando, análise de remessas, justificativas, resposta,
-                        termo, etapas e log; na vez do auditor, parecer + cobrança de termo
+  TelaDiaFechamento     o dia da loja: memorando, análise de remessas, documentos da loja, justificativas,
+                        resposta, termo, etapas e log; na vez do auditor, conferência dos documentos
+                        (aceitar/recusar; recusado → "Devolver à loja"), parecer + cobrança de termo
                         (análise) ou retirar cobrança / pedir novo valor (reconferência).
   BotaoNovidades        sininho no cabeçalho (ao lado de "Módulos"); abre o PainelNovidades,
                         tela flutuante com as mensagens das lojas. "Abrir o dia" leva ao Controle
@@ -22,7 +23,8 @@ from typing import Callable
 from PyQt6.QtCore import Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QColor, QCursor
 from PyQt6.QtWidgets import (
-    QApplication, QFrame, QGridLayout, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMessageBox, QPushButton,
+    QApplication, QFrame, QGridLayout, QHBoxLayout, QHeaderView, QInputDialog, QLabel, QLineEdit, QMessageBox,
+    QPushButton,
     QScrollArea, QStackedWidget, QTableWidget, QTableWidgetItem, QTextEdit, QVBoxLayout, QWidget,
 )
 
@@ -162,10 +164,10 @@ def _valor_br(texto: str) -> str:
         return ""
 
 
-def _abrir_pdf(parent, id_: int, tipo: str, termo_id: str | None = None) -> None:
+def _abrir_pdf(parent, id_: int, tipo: str, termo_id: str | None = None, doc_id: str | None = None) -> None:
     QApplication.setOverrideCursor(QCursor(Qt.CursorShape.WaitCursor))
     try:
-        caminho = fw.baixar_pdf(id_, tipo, termo_id)
+        caminho = fw.baixar_pdf(id_, tipo, termo_id, doc_id)
     except fw.ErroWeb as e:
         QApplication.restoreOverrideCursor()
         QMessageBox.warning(parent, "Plataforma Web", str(e))
@@ -268,6 +270,9 @@ class TelaDiaFechamento(QWidget, _ComTarefas):
             linhas.append([forma, fw.brl(r.get("Remessa", 0)), fw.brl(r.get("Saídas", 0)), (fw.brl(dif), cor)])
         l.addWidget(_tabela(["Forma", "Remessa", "Saídas", "Diferença"], linhas, esticar=0))
         root.addWidget(caixa)
+
+        # documentos da loja (Getnet, sucata, devolução, cofre, despesas…) e a conferência do auditor
+        root.addWidget(self._secao_documentos(d))
 
         # justificativas da loja
         caixa, l = _secao("Justificativas da loja")
@@ -385,6 +390,19 @@ class TelaDiaFechamento(QWidget, _ComTarefas):
         else:
             l.addWidget(_rotulo("Nenhuma falta na análise de remessas: não há termo para cobrar.", 9, C["TEXTO_SEC"]))
 
+        docs_falta = d.get("docs_falta_conferir") or []
+        docs_rec = d.get("docs_recusados") or []
+        if analise and d.get("documentos"):
+            if docs_falta:
+                l.addWidget(_rotulo("Antes de concluir, confira os documentos da loja (seção abaixo): "
+                                    + ", ".join(docs_falta) + ".", 9, C["NEGATIVO"], quebra=True))
+            elif docs_rec:
+                l.addWidget(_rotulo("Documento recusado: " + ", ".join(docs_rec) + ". Devolva à loja para correção; "
+                                    "o dia volta para a sua análise quando ela reenviar.", 9, fw.CORES[fw.DOCUMENTO_RECUSADO],
+                                    quebra=True))
+            else:
+                l.addWidget(_rotulo("✓ Documentos conferidos.", 9, C["POSITIVO"]))
+
         if not analise and d["resposta"]:
             l.addWidget(_rotulo(f"Resposta da loja: {d['resposta']}", 9, quebra=True))
         l.addWidget(_rotulo("Parecer" if analise else "Parecer da reconferência", 9, negrito=True))
@@ -395,8 +413,15 @@ class TelaDiaFechamento(QWidget, _ComTarefas):
 
         botoes = QHBoxLayout()
         botoes.addStretch()
-        if analise:
+        if analise and docs_rec and not docs_falta:
+            b = _botao("Devolver à loja", cor=fw.CORES[fw.DOCUMENTO_RECUSADO])
+            b.clicked.connect(self._devolver)
+            botoes.addWidget(b)
+        elif analise:
             b = _botao("Concluir análise", cor=C["ACENTO"])
+            b.setEnabled(not docs_falta)
+            if docs_falta:
+                b.setToolTip("Confira (aceite ou recuse) os documentos da loja primeiro.")
             b.clicked.connect(lambda: self._enviar(retirar=False))
             botoes.addWidget(b)
         else:
@@ -408,6 +433,149 @@ class TelaDiaFechamento(QWidget, _ComTarefas):
             botoes.addWidget(b2)
         l.addLayout(botoes)
         return caixa
+
+    # ── documentos da loja ───────────────────────────────────────────────────
+    def _auditor(self) -> str:
+        return self._usuario.get("username") or self._usuario.get("nome") or "auditor"
+
+    def _secao_documentos(self, d: dict) -> QFrame:
+        docs = d.get("documentos") or []
+        caixa, l = _secao("Documentos da loja")
+        if not docs:
+            l.addWidget(_rotulo("Sem documentos: o caixa foi enviado antes da exigência (ou o memorando não pede "
+                                "nenhum).", 9, C["TEXTO_SEC"]))
+            return caixa
+        conferir = bool(d.get("pode_conferir_docs"))
+        falta = d.get("docs_falta_conferir") or []
+        if conferir:
+            l.addWidget(_rotulo("Abra cada comprovante e aceite ou recuse. O recusado volta para a loja corrigir; "
+                                "a análise só conclui com todos aceitos.", 9, C["TEXTO_SEC"], quebra=True))
+        topo = QHBoxLayout()
+        b = _botao("Abrir todos (PDF único)", secundario=True)
+        b.setToolTip("Junta todos os comprovantes do dia num PDF só, com uma capa por documento.")
+        b.clicked.connect(lambda: _abrir_pdf(self, self._id, "documentos"))
+        topo.addWidget(b)
+        topo.addStretch()
+        if conferir:
+            topo.addWidget(_rotulo(f"{len(docs) - len(falta)} de {len(docs)} conferidos", 9, negrito=True))
+        l.addLayout(topo)
+
+        grade = QGridLayout()
+        grade.setHorizontalSpacing(14)
+        grade.setVerticalSpacing(8)
+        for c, t in enumerate(("Documento", "Memorando", "Enviado pela loja", "Situação na loja", "Conferência", "")):
+            grade.addWidget(_rotulo(t, 8.5, C["TEXTO_SEC"], negrito=True), 0, c)
+        for r, doc in enumerate(docs, 1):
+            self._linha_documento(grade, r, doc, conferir)
+        grade.setColumnStretch(3, 1)
+        grade.setColumnStretch(4, 1)
+        l.addLayout(grade)
+        return caixa
+
+    @staticmethod
+    def _valores(doc: dict, chave: str) -> str:
+        rot = doc.get("rotulos") or []
+        vals = doc.get(chave) or []
+        if len(rot) > 1:
+            return "\n".join(f"{r} {fw.brl(v)}" for r, v in zip(rot, vals))
+        return fw.brl(vals[0]) if vals else "—"
+
+    def _linha_documento(self, grade: QGridLayout, r: int, doc: dict, conferir: bool) -> None:
+        grade.addWidget(_rotulo(doc["nome"], 9, negrito=True, quebra=True), r, 0)
+        cofre = doc.get("cofre") or {}
+        if doc.get("confere_valor"):
+            memo, enviado = self._valores(doc, "esperado"), self._valores(doc, "anexado")
+        elif doc["tipo"] == "cofre":
+            memo = f"Remessa {fw.brl((doc.get('esperado') or ['0'])[0])}"
+            enviado = (f"Cofre: {fw.brl(cofre['depositado'])} depositado" if cofre.get("depositado") is not None
+                       else "depósito ainda não está no módulo Cofre")
+        else:
+            memo, enviado = "—", "só o relatório (sem valor)"
+        n = len(doc.get("arquivos") or [])
+        grade.addWidget(_rotulo(memo, 9), r, 1)
+        grade.addWidget(_rotulo(f"{enviado}\n{n} arquivo(s)", 9), r, 2)
+
+        sit = doc.get("situacao_loja")
+        if sit == "justificado":
+            loja = _rotulo("Diferença explicada pela loja: " + ((doc.get("motivo_loja") or {}).get("texto") or ""),
+                           9, C["ALERTA"], quebra=True)
+        elif sit == "ok":
+            loja = _rotulo("✓ confere", 9, C["POSITIVO"])
+        else:
+            loja = _rotulo("pendente na loja", 9, C["NEGATIVO"])
+        grade.addWidget(loja, r, 3)
+
+        conf = doc.get("conferencia") or {}
+        if doc.get("conferido") == "aceito":
+            txt, cor = f"✓ aceito · {conf.get('quem', '')} {fw.data_hora_br(conf.get('quando'))}", C["POSITIVO"]
+        elif doc.get("conferido") == "recusado":
+            txt, cor = f"✗ recusado: {conf.get('motivo', '')}", C["NEGATIVO"]
+        else:
+            txt, cor = "falta conferir", C["TEXTO_SEC"]
+        antes = [x.get("motivo") for x in doc.get("recusas_anteriores") or [] if x.get("motivo")]
+        if antes and doc.get("conferido") != "recusado":
+            txt += "\nreenviado — recusado antes: " + "; ".join(antes)
+        grade.addWidget(_rotulo(txt, 9, cor, quebra=True), r, 4)
+
+        acoes = QHBoxLayout()
+        acoes.setSpacing(4)
+        for i, a in enumerate(doc.get("arquivos") or [], 1):
+            b = _botao(f"Abrir {i}" if n > 1 else "Abrir", secundario=True)
+            b.setToolTip(a.get("nome_original") or "")
+            b.clicked.connect(lambda _=False, did=a["id"]: _abrir_pdf(self, self._id, "documento", doc_id=did))
+            acoes.addWidget(b)
+        if conferir:
+            ba = _botao("Aceitar", cor=C["POSITIVO"])
+            ba.clicked.connect(lambda _=False, t=doc["tipo"], nm=doc["nome"]: self._conferir(t, nm, "aceito"))
+            br = _botao("Recusar", cor=C["NEGATIVO"])
+            br.clicked.connect(lambda _=False, t=doc["tipo"], nm=doc["nome"]: self._conferir(t, nm, "recusado"))
+            acoes.addWidget(ba)
+            acoes.addWidget(br)
+        caixa = QWidget()
+        caixa.setLayout(acoes)
+        grade.addWidget(caixa, r, 5)
+
+    def _acao(self, funcao, *args, mensagem: str = "", recarregar_grade: bool = False) -> None:
+        """Chama a web em segundo plano e remonta a tela sem perder a rolagem."""
+        rolagem = self._scroll.verticalScrollBar().value()
+        self.setEnabled(False)
+
+        def ok(novo):
+            self.setEnabled(True)
+            self._montar(novo)
+            QTimer.singleShot(0, lambda: self._scroll.verticalScrollBar().setValue(rolagem))
+            if recarregar_grade:
+                self.alterado.emit()
+            if mensagem:
+                QMessageBox.information(self, "Fechamento", mensagem)
+
+        def falha(msg):
+            self.setEnabled(True)
+            QMessageBox.warning(self, "Não foi possível registrar", msg)
+
+        self._rodar(funcao, *args, ok=ok, falha=falha)
+
+    def _conferir(self, tipo: str, nome: str, situacao: str) -> None:
+        motivo = ""
+        if situacao == "recusado":
+            motivo, ok = QInputDialog.getMultiLineText(
+                self, "Recusar documento", f"Por que \"{nome}\" foi recusado?\nA loja vê este texto e envia de novo.")
+            if not ok:
+                return
+            motivo = motivo.strip()
+            if len(motivo) < 5:
+                QMessageBox.warning(self, "Recusar documento", "Escreva o motivo da recusa para a loja.")
+                return
+        self._acao(fw.conferir_documento, self._id, self._auditor(), tipo, situacao, motivo)
+
+    def _devolver(self) -> None:
+        rec = (self._d or {}).get("docs_recusados") or []
+        pergunta = ("Devolver à loja para correção?\n\nRecusado(s): " + ", ".join(rec) +
+                    "\n\nA loja reenvia e o dia volta para a sua análise.")
+        if QMessageBox.question(self, "Devolver à loja", pergunta) != QMessageBox.StandardButton.Yes:
+            return
+        self._acao(fw.devolver_documentos, self._id, self._auditor(), recarregar_grade=True,
+                   mensagem="Devolvido à loja. Você será avisado quando ela reenviar os documentos.")
 
     def _enviar(self, retirar: bool) -> None:
         d = self._d
@@ -532,7 +700,8 @@ class GradeFechamento(QWidget, _ComTarefas):
         topo.addWidget(b)
         root.addLayout(topo)
         root.addWidget(_rotulo("Clique no dia para abrir o fechamento da loja. Letras: J justificativa pendente · "
-                               "A em análise · C cobrança de termo · R em reconferência · T termo pendente · "
+                               "A em análise · D documento recusado · C cobrança de termo · R em reconferência · "
+                               "T termo pendente · "
                                "! em atraso · ● novidade da loja · contorno vermelho = etapa fora do prazo.",
                                8.5, C["TEXTO_SEC"], quebra=True))
 
