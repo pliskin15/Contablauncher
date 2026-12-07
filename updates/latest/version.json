@@ -1,7 +1,7 @@
 {
-  "version": "7.9",
-  "released_at": "2026-12-07 16:23:31",
-  "base_url": "https://raw.githubusercontent.com/pliskin15/Contablauncher/8a4fc54d5c24f86e06e9f1810a1eb40eb74af79b/updates/latest",
+  "version": "7.10",
+  "released_at": "2026-12-07 16:46:21",
+  "base_url": "https://raw.githubusercontent.com/pliskin15/Contablauncher/cf4beb20d1382e90b340054d841b215d66035327/updates/latest",
   "files": {
     "_internal/_asyncio.pyd": {
       "sha256": "f9594a2a4f45570dbfdf1f3471194ae7b27dc117c54b9af6bc22df9c93830f8b",
@@ -9912,8 +9912,8 @@
       "size": 5471
     },
     "modulos/caixa/core/analise_logic.py": {
-      "sha256": "6d7d8d380e8802a05d20a3aeaaf3a698d8f3b7feb8bc283d5a3fa920bc73ddad",
-      "size": 24785
+      "sha256": "1fb798675979b3e622755eda3e82f3ae05ed41a81b1aa538b49991edc22e49ff",
+      "size": 25340
     },
     "modulos/caixa/core/auth.py": {
       "sha256": "abb48109076c776b6ef327d9fe78e6815ab5ce2d5b3c443b10e43d82ed2c8742",
@@ -10676,8 +10676,8 @@
       "size": 29092250
     },
     "versao.txt": {
-      "sha256": "b2924e5088c69d4794fcb698d6d20464d025a2d787f1ac0a8fabaae70d699ece",
-      "size": 4
+      "sha256": "895470286df2564ef44f3ed90d93531dbbbcc9e47e3fb17030118fb4f4ddc573",
+      "size": 5
     }
   }
 }
