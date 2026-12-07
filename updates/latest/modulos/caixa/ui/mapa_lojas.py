@@ -15,11 +15,11 @@ from PyQt6.QtWidgets import (
     QLineEdit, QMessageBox, QPushButton, QScrollArea, QVBoxLayout, QWidget,
 )
 
-from config import LOJAS_ABREM_DOMINGO
 from core.analise_logic import contar_responsaveis, responsaveis_do_periodo
 from core.auth import nomes_usuarios, pode_editar_cores
 from core.controle_logic import (
-    agrupar_por_regional, carregar_cores_mapa, carregar_lojas, carregar_perfis_todos, salvar_cores_mapa,
+    agrupar_por_regional, carregar_cores_mapa, carregar_lojas, carregar_perfis_todos, loja_abre_domingo,
+    salvar_cores_mapa,
 )
 from core.helpers import formatar_cnpj, normalizar_loja_valor, normalizar_regional
 from theme import COLORS
@@ -159,7 +159,7 @@ class CartaoLoja(QFrame):
         lbl.setStyleSheet(f"font-size: 11pt; font-weight: 700; color: {C['TEXTO']}; background: transparent; border: none;")
         topo.addWidget(lbl)
         topo.addStretch()
-        if nome in LOJAS_ABREM_DOMINGO:
+        if loja_abre_domingo(nome):
             dom = QLabel("DOM")
             dom.setToolTip("Abre aos domingos")
             dom.setStyleSheet(f"font-size: 7pt; font-weight: 700; color: {C['TEXTO_SEC']}; background: transparent; border: none;")

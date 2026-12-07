@@ -6,8 +6,8 @@ import calendar
 from collections import Counter
 from datetime import datetime
 
-from config import MESES_PTBR, LOJAS_ABREM_DOMINGO
-from core.controle_logic import inferir_vigencias, vigencia_efetiva
+from config import MESES_PTBR
+from core.controle_logic import inferir_vigencias, loja_abre_domingo, vigencia_efetiva
 from core.helpers import normalizar_loja_valor, normalizar_regional
 import logging
 
@@ -329,7 +329,7 @@ def montar_mapa(perfis, mes, ano, vig_map) -> dict:
             for d in range(ini, fim + 1):
                 st = str(dias_map.get(str(d)) or "").strip()
                 if not st:
-                    if _dt.date(ano, mes_num, d).weekday() == 6 and normalizar_loja_valor(nome) not in LOJAS_ABREM_DOMINGO:
+                    if _dt.date(ano, mes_num, d).weekday() == 6 and not loja_abre_domingo(nome, _dt.date(ano, mes_num, d)):
                         st = "Domingo"
                     else:
                         continue                      # dia útil sem lançamento: célula vazia

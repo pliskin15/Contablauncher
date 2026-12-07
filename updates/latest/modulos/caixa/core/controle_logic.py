@@ -13,6 +13,7 @@ from datetime import datetime, timedelta
 
 from config import (
     LOJAS_ABREM_DOMINGO,
+    DOMINGO_SEM_LOJAS_DESDE,
     MESES_PTBR,
     REGIONAIS_VALES,
     STATUS_OPCOES,
@@ -61,7 +62,12 @@ def agrupar_por_regional(lojas: list[dict]) -> list[tuple[str, list[dict]]]:
     return ordenados
 
 
-def loja_abre_domingo(nome_loja: str) -> bool:
+def loja_abre_domingo(nome_loja: str, data=None) -> bool:
+    """A loja abre no domingo `data` (padrão: hoje)? Desde DOMINGO_SEM_LOJAS_DESDE, nenhuma abre."""
+    import datetime as _dt
+    data = data or _dt.date.today()
+    if data >= _dt.date(*DOMINGO_SEM_LOJAS_DESDE):
+        return False
     return normalizar_loja_valor(nome_loja) in LOJAS_ABREM_DOMINGO
 
 
@@ -264,9 +270,6 @@ def classificar_dia(
     if data_ref.weekday() == 6:
         return ("domingo", "#000000")
 
-    loja_nome = normalizar_loja_valor(loja_dict.get("loja", ""))
-    if data_ref.weekday() == 6 and loja_nome not in LOJAS_ABREM_DOMINGO:
-        return ("domingo", "#000000")
 
     dias_mes = ultimo_dia_mes(ano, mes_num)
     if not dia_dentro_vigencia(loja_dict, d, dias_mes):

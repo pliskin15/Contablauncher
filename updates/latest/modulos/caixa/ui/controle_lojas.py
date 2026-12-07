@@ -5,7 +5,7 @@ Planilha interativa com clique para mudar status, observações e resumo.
 from __future__ import annotations
 import calendar
 import copy
-from datetime import datetime
+from datetime import date, datetime
 from PyQt6.QtCore import Qt, QSize, QThread, pyqtSignal
 from PyQt6.QtGui import QColor, QCursor
 from PyQt6.QtWidgets import (
@@ -15,9 +15,9 @@ from PyQt6.QtWidgets import (
     QSpinBox, QStackedWidget, QTableWidget, QTableWidgetItem, QTextEdit,
     QVBoxLayout, QWidget,
 )
-from config import CORES_STATUS, MESES_PTBR, STATUS_OPCOES, LOJAS_ABREM_DOMINGO
+from config import CORES_STATUS, MESES_PTBR, STATUS_OPCOES
 from core.controle_logic import (
-    agrupar_por_regional, carregar_analise_vales,
+    agrupar_por_regional, carregar_analise_vales, loja_abre_domingo,
     carregar_lojas, carregar_perfis,
     salvar_perfis, limpar_todos_os_perfis, excluir_perfil,
 )
@@ -228,7 +228,7 @@ class PlanilhaPerfil(QWidget):
             entry = planilha_dict[nome]
             for d in range(1, n_dias+1):
                 if calendar.weekday(ano, mes_num, d) == 6:
-                    if normalizar_loja_valor(nome) not in LOJAS_ABREM_DOMINGO:
+                    if not loja_abre_domingo(nome, date(ano, mes_num, d)):
                         entry["dias"].setdefault(str(d), "Domingo")
 
         # Splitter: grade (esquerda) + painel direito (resumo + observações)

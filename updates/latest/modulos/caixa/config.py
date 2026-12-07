@@ -69,6 +69,9 @@ APP_VERSION = ler_versao()
 REGIONAIS_VALES: list[str] = ["AM", "AP", "MA", "MT", "PA", "RR"]
 
 LOJAS_ABREM_DOMINGO: set[str] = {"32", "35", "40", "43", "86"}
+# A partir desta data nenhuma loja abre no domingo (decisão de 07/12/2026).
+# Use controle_logic.loja_abre_domingo(nome, data) em vez de olhar o conjunto direto.
+DOMINGO_SEM_LOJAS_DESDE = (2026, 12, 20)
 
 STATUS_OPCOES: list[str] = [
     "Finalizado",
