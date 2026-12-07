@@ -6,16 +6,22 @@ A loja envia o memorando e as justificativas pela web; o auditor analisa aqui no
 As regras ficam na web (Plataforma-Web/app/auditoria.py e app/fluxo.py); este arquivo só
 conversa com a API dela (/api/prisma) e prepara os dados para as telas. Sem tela aqui.
 
-Configuração (.env do Prisma ou variável de ambiente):
-  WEB_FECHAMENTO_URL     endereço da web (padrão: http://127.0.0.1:8100 — o servidor de testes)
-  WEB_FECHAMENTO_TOKEN   o mesmo valor de PRISMA_TOKEN do servidor (opcional no teste local)
+Configuração — nada novo no .env dos auditores (desde a v7.5, 07/12/2026):
+  endereço e token vêm da tabela public.config_app do Supabase (chaves web_fechamento_url e
+  web_fechamento_token; leitura liberada só para essas duas, com a chave anônima do .env).
+  O token NÃO vai no código nem nas atualizações (o repositório das atualizações é público).
+  Para testes, o .env/variável de ambiente tem prioridade:
+  WEB_FECHAMENTO_URL     ex.: http://127.0.0.1:8100 (web local)
+  WEB_FECHAMENTO_TOKEN   o mesmo valor de PRISMA_TOKEN da web
 Quando o banco real entrar, só esta camada muda.
 """
 from __future__ import annotations
 
 import calendar
+import logging
 import os
 import tempfile
+import time
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -23,8 +29,11 @@ import requests
 
 from config import MESES_PTBR
 
-URL_PADRAO = "http://127.0.0.1:8100"
-TEMPO_LIMITE = 10
+log = logging.getLogger(__name__)
+
+URL_PADRAO = "https://plataforma-web-m8yf.onrender.com"   # web na nuvem (Render, plano gratuito)
+TEMPO_LIMITE = 60     # a web gratuita "dorme" e leva até ~1 min para acordar; as chamadas rodam em segundo plano
+CACHE_CONFIG = 600    # segundos
 
 # Situações do dia (mesmos nomes e cores da web: app/painel.py e app/static/estilo.css)
 FINALIZADO = "Finalizado"
@@ -57,15 +66,43 @@ class ErroWeb(Exception):
 # conversas com a web
 # ─────────────────────────────────────────────────────────────────────────────
 
+_config: dict[str, str] | None = None
+_config_lido_em = 0.0
+
+
+def _config_supabase(recarregar: bool = False) -> dict[str, str]:
+    """Endereço e token da web guardados no Supabase (tabela public.config_app, só leitura para a
+    chave anônima do .env do Prisma). Assim o .env dos auditores não precisa de nada novo e o token
+    não vai para o repositório público das atualizações. Cache de CACHE_CONFIG segundos."""
+    global _config, _config_lido_em
+    if _config is not None and not recarregar and time.time() - _config_lido_em < CACHE_CONFIG:
+        return _config
+    try:
+        from supabase_config import supabase
+        linhas = (supabase.schema("public").table("config_app").select("chave,valor")
+                  .in_("chave", ["web_fechamento_url", "web_fechamento_token"]).execute().data or [])
+        _config = {l["chave"]: l["valor"] for l in linhas}
+    except Exception:
+        log.warning("Não consegui ler a configuração da web no Supabase", exc_info=True)
+        _config = _config or {}
+    _config_lido_em = time.time()
+    return _config
+
+
 def url_base() -> str:
-    return (os.getenv("WEB_FECHAMENTO_URL") or URL_PADRAO).rstrip("/")
+    return (os.getenv("WEB_FECHAMENTO_URL") or _config_supabase().get("web_fechamento_url")
+            or URL_PADRAO).rstrip("/")
+
+
+def _token() -> str | None:
+    return os.getenv("WEB_FECHAMENTO_TOKEN") or _config_supabase().get("web_fechamento_token")
 
 
 def _sessao() -> requests.Session:
     s = requests.Session()
     if urlparse(url_base()).hostname in ("127.0.0.1", "localhost", "::1"):
         s.trust_env = False          # servidor local: não passa por proxy
-    token = os.getenv("WEB_FECHAMENTO_TOKEN")
+    token = _token()
     if token:
         s.headers["X-Prisma-Token"] = token
     return s
@@ -74,9 +111,12 @@ def _sessao() -> requests.Session:
 def _pedir(metodo: str, caminho: str, **kw):
     try:
         r = _sessao().request(metodo, f"{url_base()}/api/prisma{caminho}", timeout=TEMPO_LIMITE, **kw)
+        if r.status_code == 401 and not os.getenv("WEB_FECHAMENTO_TOKEN"):
+            _config_supabase(recarregar=True)        # o token pode ter sido trocado: relê e tenta de novo
+            r = _sessao().request(metodo, f"{url_base()}/api/prisma{caminho}", timeout=TEMPO_LIMITE, **kw)
     except requests.RequestException:
         raise ErroWeb(f"Não foi possível falar com a Plataforma Web ({url_base()}). "
-                      "Confira se o servidor está ligado.") from None
+                      "Confira a internet; se a web estava parada, ela pode levar até 1 minuto para acordar.") from None
     if r.status_code == 400:
         raise ErroWeb(r.json().get("erro", "Pedido recusado pela web."))
     if r.status_code == 401:
