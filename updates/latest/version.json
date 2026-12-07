@@ -1,7 +1,7 @@
 {
-  "version": "7.7",
-  "released_at": "2026-12-07 10:41:36",
-  "base_url": "https://raw.githubusercontent.com/pliskin15/Contablauncher/7d7060fc4339bd0e252c570dcbd6a1951f185bcf/updates/latest",
+  "version": "7.8",
+  "released_at": "2026-12-07 11:19:11",
+  "base_url": "https://raw.githubusercontent.com/pliskin15/Contablauncher/620ed5b43056feaf82ef0e7f6d7be821f473d134/updates/latest",
   "files": {
     "_internal/_asyncio.pyd": {
       "sha256": "f9594a2a4f45570dbfdf1f3471194ae7b27dc117c54b9af6bc22df9c93830f8b",
@@ -9908,12 +9908,12 @@
       "size": 1484144
     },
     "modulos/caixa/config.py": {
-      "sha256": "f19f31b72fedbf41725beba1d881048d5a0a2a0d560c1bd1f4bb5b695446456f",
-      "size": 5151
+      "sha256": "104e550c7b22fd88b652ec418f3cc0a4ec62327305d72fd2a79fc1392848fcee",
+      "size": 5471
     },
     "modulos/caixa/core/analise_logic.py": {
-      "sha256": "f392c17ec17a474ba5bb867940a64c2c0e84a32958705281940fb25b03aada07",
-      "size": 24787
+      "sha256": "6d7d8d380e8802a05d20a3aeaaf3a698d8f3b7feb8bc283d5a3fa920bc73ddad",
+      "size": 24785
     },
     "modulos/caixa/core/auth.py": {
       "sha256": "abb48109076c776b6ef327d9fe78e6815ab5ce2d5b3c443b10e43d82ed2c8742",
@@ -9964,8 +9964,8 @@
       "size": 506
     },
     "modulos/caixa/core/controle_logic.py": {
-      "sha256": "e0459dca046e9c810d250e601eb3b1c8ce7c8531bfb1b1b09e550a73319681f7",
-      "size": 22475
+      "sha256": "cebecd255f8029b6f0cb1d628a58b0fa9e99e2e055b0b4d97e383013895bfb9f",
+      "size": 22579
     },
     "modulos/caixa/core/exportacao.py": {
       "sha256": "2958431fcadbd77ca5c0a7b3cb7d0a22bcc9f6ca08fb3303f32a7db10320751f",
@@ -10060,7 +10060,7 @@
       "size": 489
     },
     "modulos/caixa/ui/controle_lojas.py": {
-      "sha256": "d94b1138ce71346533b5087fb264267598d937628fb90cfd095cc220db2eab32",
+      "sha256": "708cc7a430ee73ddd6b71c8cec208e41d026d9bdbc69e700f0cfb17b7be26e3d",
       "size": 43610
     },
     "modulos/caixa/ui/controle_termos.py": {
@@ -10080,8 +10080,8 @@
       "size": 14271
     },
     "modulos/caixa/ui/mapa_lojas.py": {
-      "sha256": "6a95c25ea03a7261708df2f70a2bd8986efb77bb4a8ecfbdf7c56eb9125614d4",
-      "size": 29559
+      "sha256": "0cbd3bbd9afebea1beb9e6b4f3a5a3201c40451509660b8f8b0f4532e6f5fdac",
+      "size": 28926
     },
     "modulos/caixa/ui/memorando.py": {
       "sha256": "8188d17e8362afce30b5a5023c2b74105348a146f729254a951c205a0ab99c4c",
@@ -10676,7 +10676,7 @@
       "size": 29092250
     },
     "versao.txt": {
-      "sha256": "f2ebbff592cf310e14fbfa8ef8b80c3d9751426ac887c05761e50ec292a614a9",
+      "sha256": "44454ea1dc68ed4a7fae67fed58dc5f090b9e1788860833a24ea92c67fa4b71a",
       "size": 4
     }
   }
