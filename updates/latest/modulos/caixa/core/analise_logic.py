@@ -7,7 +7,7 @@ from collections import Counter
 from datetime import datetime
 
 from config import MESES_PTBR
-from core.controle_logic import inferir_vigencias, loja_abre_domingo, vigencia_efetiva
+from core.controle_logic import _ultimo_dia_com_dado, inferir_vigencias, loja_abre_domingo, vigencia_efetiva
 from core.helpers import normalizar_loja_valor, normalizar_regional
 import logging
 
@@ -309,10 +309,14 @@ def montar_mapa(perfis, mes, ano, vig_map) -> dict:
     n        = calendar.monthrange(ano, mes_num)[1]
     mes_full = f"{mes}/{ano}"
     lojas: dict[str, dict] = {}
+    do_mes = [p for p in (perfis or []) if str(p.get("mes", "")).strip() == mes_full]
 
-    for perfil in (perfis or []):
-        if str(perfil.get("mes", "")).strip() != mes_full:
-            continue
+    # Lojas que algum perfil do mês lançou de verdade. A linha que sobra no perfil do auditor
+    # anterior (troca feita na mão) só tem os domingos automáticos: não pode creditar dias a ele.
+    com_lancamento = {str(e.get("loja", "")).strip() for p in do_mes for e in (p.get("planilha") or [])
+                      if _ultimo_dia_com_dado(e) > 0}
+
+    for perfil in do_mes:
         dono    = perfil.get("usuario_dono") or "(sem dono)"
         regs    = {str(l.get("loja", "")): normalizar_regional(l.get("regional", "") or "")
                    for l in (perfil.get("lojas") or [])}
@@ -320,6 +324,8 @@ def montar_mapa(perfis, mes, ano, vig_map) -> dict:
             nome = str(entry.get("loja", "")).strip()
             if not nome:
                 continue
+            if nome in com_lancamento and _ultimo_dia_com_dado(entry) == 0:
+                continue                              # linha que sobrou de troca: só domingos
             ini, fim = vigencia_efetiva(entry, n, vig_map, (perfil.get("usuario_dono", ""), perfil.get("nome", ""), nome))
             dias_map = entry.get("dias") or {}
             loja_full = {"dias": dias_map, "meta": entry.get("meta") or {}}
