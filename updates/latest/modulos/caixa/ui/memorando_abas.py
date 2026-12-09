@@ -247,7 +247,8 @@ class AbaDinheiroRemetido(QWidget):
         self._e_fundo = QLineEdit(); self._e_fundo.setFixedWidth(120)
         self._e_fundo.setPlaceholderText("ex: 500,00")
         self._e_fundo.setToolTip(
-            "Valor que a loja guarda no caixa (conta 6).\n"
+            "Valor que a loja guarda no caixa (conta 6) — o kit troco.\n"
+            "Preenchido sozinho com o kit troco da loja; pode ser alterado neste cálculo.\n"
             "O saldo anterior acima dele é somado ao remetido do primeiro dia.\n"
             "Vazio = considera todo o saldo anterior como fundo.")
         self._lbl_fundo = QLabel("")
@@ -303,14 +304,21 @@ class AbaDinheiroRemetido(QWidget):
             log.exception("Erro ao ler cabeçalho do Razão")
             return
         self._filial = cab["filial"]
-        salvo = self._settings().value(f"fundo_troco/{self._filial}", "") if self._filial else ""
+        from core.kit_troco import kit_troco
+        kit = kit_troco(self._filial) if self._filial else None
+        if kit is not None:                           # tabela oficial do kit troco
+            salvo = f"{kit:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+        else:                                         # loja fora da tabela: o que o auditor digitou
+            salvo = self._settings().value(f"fundo_troco/{self._filial}", "") if self._filial else ""
         self._e_fundo.setText(str(salvo or ""))
         sa = cab["saldo_anterior"]
         info = f"Filial {self._filial or '?'}"
         if sa is not None:
             info += f" · saldo anterior {_fmt(sa)}"
-        if not salvo:
-            info += " · informe o fundo desta loja"
+        if kit is not None:
+            info += " · fundo = kit troco da loja"
+        elif not salvo:
+            info += " · loja sem kit troco cadastrado: informe o fundo"
         self._lbl_fundo.setText(info)
 
     def _calc(self):
