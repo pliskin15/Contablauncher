@@ -1,7 +1,7 @@
 {
-  "version": "7.10",
-  "released_at": "2026-12-07 16:46:21",
-  "base_url": "https://raw.githubusercontent.com/pliskin15/Contablauncher/cf4beb20d1382e90b340054d841b215d66035327/updates/latest",
+  "version": "7.11",
+  "released_at": "2026-12-09 08:47:53",
+  "base_url": "https://raw.githubusercontent.com/pliskin15/Contablauncher/2b1180e1f5987e5f17daec1afc95bc2682892b9b/updates/latest",
   "files": {
     "_internal/_asyncio.pyd": {
       "sha256": "f9594a2a4f45570dbfdf1f3471194ae7b27dc117c54b9af6bc22df9c93830f8b",
@@ -9987,6 +9987,10 @@
       "sha256": "038a135190641af5daf4572b1edb41cfc7b7e7bbc6ce0a4e61388f0182307589",
       "size": 471
     },
+    "modulos/caixa/core/kit_troco.py": {
+      "sha256": "74fb45bb26e70eb738befbab84b5bc0cc7dd87e9c3f4d3d2d9893525391de1ea",
+      "size": 1123
+    },
     "modulos/caixa/core/livro_fiscal_logic.py": {
       "sha256": "b82d59c99f704fe3c7b29774fbbdb6a8eba7b537ebd71dbae268efc2a4f7602e",
       "size": 25523
@@ -10088,8 +10092,8 @@
       "size": 2645
     },
     "modulos/caixa/ui/memorando_abas.py": {
-      "sha256": "53054a5bbb230560d36eaae5d200777616d6d75cdbf5989d0a054a17f9e9d657",
-      "size": 42677
+      "sha256": "ad6ff1954124d49d50ace86b3cb5a6dc27c2e39623b5e6c74ee0cd3e388f8f74",
+      "size": 43283
     },
     "modulos/caixa/ui/memorando_cards.py": {
       "sha256": "2d27801dd916334d6a3686005098711c42501c7d59af6b2a7e50e04d2560590d",
@@ -10676,7 +10680,7 @@
       "size": 29092250
     },
     "versao.txt": {
-      "sha256": "895470286df2564ef44f3ed90d93531dbbbcc9e47e3fb17030118fb4f4ddc573",
+      "sha256": "93d6697593bfc8d1e2028677ab4158f98a347a45b6d2732b7fb6ac09b2eada45",
       "size": 5
     }
   }
