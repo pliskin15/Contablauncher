@@ -1,7 +1,7 @@
 {
-  "version": "7.12",
-  "released_at": "2026-12-10 10:41:58",
-  "base_url": "https://raw.githubusercontent.com/pliskin15/Contablauncher/793d9b9a47f83b60fe760c5f0aaf112e0cf7ae15/updates/latest",
+  "version": "7.13",
+  "released_at": "2026-12-10 12:56:23",
+  "base_url": "https://raw.githubusercontent.com/pliskin15/Contablauncher/c45a1276797cf4dbf5e3ac493823582949626696/updates/latest",
   "files": {
     "_internal/_asyncio.pyd": {
       "sha256": "f9594a2a4f45570dbfdf1f3471194ae7b27dc117c54b9af6bc22df9c93830f8b",
@@ -10204,12 +10204,12 @@
       "size": 57
     },
     "modulos/contabilidade/cofre/brinks_regras.py": {
-      "sha256": "5428adca30c6315bf8f448d8b310dc5f689cc3ae13b5c438e2963cd92f7ab0ef",
-      "size": 21012
+      "sha256": "e74e89f8f9df2b806b59709fb8e0b626fcefc96a8388b8b99fa9e64a0acb21dc",
+      "size": 27301
     },
     "modulos/contabilidade/cofre/comum.py": {
-      "sha256": "ebbdb8111943998eee7d4cd7b7419fec622f505f5a43c42128f5b5aa013db03b",
-      "size": 13342
+      "sha256": "d2b1a2ab27efa742f9aabef6e7aee70216a3a5bc08ac14c43a438a76ffce0731",
+      "size": 14253
     },
     "modulos/contabilidade/cofre/prossegur_regras.py": {
       "sha256": "c8ce7745cd0a5a8db9d4fcfa5cc9033b95261ea7a20d311fa0a1e4f12127953d",
@@ -10292,8 +10292,8 @@
       "size": 10993
     },
     "modulos/contabilidade/core/database.py": {
-      "sha256": "c540eb4ae8ed04237147b6f28cb6d0ba29b6dc2cf4764b71ef81fae86fe77673",
-      "size": 18126
+      "sha256": "07f7e6f88eb138cf61b7ee4aa18301d432ce4e558bad7596afef36479ff9c01a",
+      "size": 18133
     },
     "modulos/contabilidade/core/database_local.py": {
       "sha256": "cbd4252159fad8692723728622ce17eb5f77322b85e1ea9c13ab3931382e7144",
@@ -10680,7 +10680,7 @@
       "size": 29092250
     },
     "versao.txt": {
-      "sha256": "67eb5abd121d3fa572ae5e125d8075a225f4e8ace3657280987e8529738dda29",
+      "sha256": "530b55ee28605054322470ccf2b4c3db1e1d586be46a6f6155dd064643e65ae9",
       "size": 5
     }
   }
