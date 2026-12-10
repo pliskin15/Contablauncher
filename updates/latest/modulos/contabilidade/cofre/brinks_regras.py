@@ -79,23 +79,45 @@ def _carregar_memorandos_para(depositos: list[dict]) -> dict[tuple[str, str], fl
     return mem_idx
 
 
-def _ultima_inclusao(dias: set) -> dict[tuple[str, str], datetime]:
-    """(data_deposito, loja) → data da última inclusão no cofre daquele dia. Só para os dias pedidos."""
+def _inclusoes(dias: set) -> dict[tuple[str, str], dict[datetime, float]]:
+    """(data_deposito, loja) → {data da inclusão no cofre: valor}. Só para os dias pedidos."""
     buscar = getattr(db, "get_inclusoes_brinks", None)
     if buscar is None:
         return {}
-    saida: dict[tuple[str, str], datetime] = {}
+    saida: dict[tuple[str, str], dict[datetime, float]] = {}
     for r in buscar():
         try:
             chave = (_fmt_date(_parse(str(r["data_deposito"])[:10])), str(int(str(r["loja"]))))
             dt = _parse(str(r["data_inclusao"])[:10])
+            valor = float(r.get("valor") or 0)
         except (TypeError, ValueError, AttributeError):
             continue
         if dt is None or chave not in dias:
             continue
-        if chave not in saida or dt > saida[chave]:
-            saida[chave] = dt
+        por_data = saida.setdefault(chave, {})
+        por_data[dt] = por_data.get(dt, 0.0) + valor
     return saida
+
+
+def _parcelas_do_dia(dt_dep: datetime, total: float, inclusoes: dict[datetime, float] | None,
+                     tol: float = 0.01) -> list[tuple]:
+    """
+    Unidades de casamento de um dia de depósito: [(data_deposito, crédito previsto, valor)].
+    O banco credita pela inclusão no cofre; quando parte do dia só entra no cofre dias depois
+    (cofre com defeito, lançamento manual), essa parte é creditada junto com outro dia — então o dia
+    vira uma parcela por crédito previsto. Se as inclusões não somam o total do dia, fica uma unidade
+    só, com o crédito previsto pela última inclusão.
+    """
+    if not inclusoes:
+        return [(dt_dep.date(), _credito_esperado(dt_dep).date(), total)]
+    por_prev: dict = {}
+    for dt_inc, valor in inclusoes.items():
+        prev = _credito_esperado(max(dt_dep, dt_inc)).date()
+        por_prev[prev] = por_prev.get(prev, 0.0) + valor
+    if len(por_prev) == 1 or abs(sum(por_prev.values()) - total) > tol:
+        ultima = max(dt_dep, max(inclusoes))
+        return [(dt_dep.date(), _credito_esperado(ultima).date(), total)]
+    return [(dt_dep.date(), prev, valor) for prev, valor in sorted(por_prev.items())]
 
 
 def _casar_dias(dias: list, cred: dict, tol: float = 0.01):
@@ -154,6 +176,78 @@ def _casar_dias(dias: list, cred: dict, tol: float = 0.01):
     return grupos, [j for j in range(len(dias)) if not usado[j]]
 
 
+# O banco às vezes credita uma loja com o rótulo de outra: desde set/2026 (pelo menos) os créditos da loja 44
+# (cofre 21183, AM) vêm como "NOSSO DEPOSITO - LOJA 7" — no Razão antigo (Modelo I) eram "LOJA.44".
+# rótulo do banco → lojas que podem ser donas do crédito. Pode ser completado em codigos_cofres.json
+# ("brinks_rotulos_compartilhados": {"7": ["7", "44"]}).
+ROTULOS_COMPARTILHADOS: dict[str, tuple[str, ...]] = {"7": ("7", "44")}
+
+
+def _rotulos_compartilhados() -> dict[str, tuple[str, ...]]:
+    saida = dict(ROTULOS_COMPARTILHADOS)
+    try:
+        extra = carregar_mapa().get("brinks_rotulos_compartilhados", {}) or {}
+        saida.update({str(k): tuple(str(x) for x in v) for k, v in extra.items()})
+    except Exception:            # noqa: BLE001 — mapa ilegível não impede a conciliação
+        pass
+    return saida
+
+
+def _redistribuir_compartilhados(linhas_cred: list, dias_loja: dict, tol: float = 0.01) -> list:
+    """
+    linhas_cred = [(loja do rótulo, data do crédito, valor)], um por lançamento do banco.
+    Para rótulos compartilhados, cada lançamento vai para a loja do grupo cujos próximos dias de
+    depósito (em fila, como em _casar_dias: dias antes do crédito, podendo pular os que já deviam ter
+    sido creditados) somam exatamente o valor; se nenhuma fecha, vai para a de valor previsto mais
+    próximo naquela data, e sem candidato fica com a loja do rótulo.
+    """
+    grupos = _rotulos_compartilhados()
+    saida = [x for x in linhas_cred if x[0] not in grupos]
+    for rotulo, lojas in grupos.items():
+        meus = sorted(x for x in linhas_cred if x[0] == rotulo)
+        if not meus:
+            continue
+        dias = {lj: sorted(dias_loja.get(lj, [])) for lj in lojas}
+        cursor = {lj: 0 for lj in lojas}
+        for _, d, valor in sorted(meus, key=lambda x: (x[1], x[2])):
+            dono = None
+            melhor_inicio = None
+            for lj in lojas:
+                ds, inicio = dias[lj], cursor[lj]
+                while inicio < len(ds):
+                    acum, fim = 0.0, None
+                    for j in range(inicio, len(ds)):
+                        if ds[j][0] >= d:
+                            break
+                        acum += ds[j][2]
+                        if abs(acum - valor) <= tol:
+                            fim = j + 1
+                            break
+                        if acum > valor + tol:
+                            break
+                    if fim is not None:
+                        # se mais de uma loja fecha, fica a que tem o dia pendente mais antigo
+                        if melhor_inicio is None or ds[inicio][0] < melhor_inicio:
+                            dono, melhor_inicio, fim_dono = lj, ds[inicio][0], fim
+                        break
+                    if ds[inicio][1] > d:
+                        break
+                    inicio += 1
+            if dono is None:
+                # nenhuma fecha exato: vai para a loja cujos dias pendentes com crédito previsto nesta data
+                # chegam mais perto (ex.: banco creditou R$ 10 a mais); sem candidato, fica com o rótulo
+                perto = []
+                for lj in lojas:
+                    soma = sum(x[2] for x in dias[lj][cursor[lj]:] if x[1] == d)
+                    if soma > 0:
+                        perto.append((abs(soma - valor), lj))
+                saida.append((min(perto)[1] if perto else rotulo, d, valor))
+            else:
+                cursor[dono] = fim_dono
+                saida.append((dono, d, valor))
+    return saida
+
+
 def conciliar() -> list[dict]:
     """
     Depósitos × memorandos × créditos. O banco credita no próximo dia útil depois da INCLUSÃO no
@@ -170,16 +264,6 @@ def conciliar() -> list[dict]:
     # ── memorandos Supabase ────────────────────────────────────────────────
     mem_idx = _carregar_memorandos_para(depositos)
 
-    # ── créditos por loja: data → total ───────────────────────────────────
-    cred_loja: dict[str, dict] = {}
-    for c in creditos:
-        dt = _parse(str(c["data"]))
-        if dt is None:
-            continue
-        lj = str(c["loja"])
-        cred_loja.setdefault(lj, {})
-        cred_loja[lj][dt.date()] = cred_loja[lj].get(dt.date(), 0.0) + float(c["debito"])
-
     # ── índice de depósitos: (data_deposito DD/MM/YYYY, loja) → total ─────
     dep_idx: dict[tuple, float] = {}
     for d in depositos:
@@ -192,15 +276,26 @@ def conciliar() -> list[dict]:
         key = (data_fmt, loja_norm)
         dep_idx[key] = dep_idx.get(key, 0.0) + d["total"]
 
-    inclusao = _ultima_inclusao(set(dep_idx))
+    inclusoes = _inclusoes(set(dep_idx))
 
     dias_loja: dict[str, list] = {}
     for (data_dep_str, loja), total in dep_idx.items():
         dt_dep = _parse(data_dep_str)
         if dt_dep is None:
             continue
-        base = max(dt_dep, inclusao.get((data_dep_str, loja), dt_dep))
-        dias_loja.setdefault(loja, []).append((dt_dep.date(), _credito_esperado(base).date(), total))
+        dias_loja.setdefault(loja, []).extend(
+            _parcelas_do_dia(dt_dep, total, inclusoes.get((data_dep_str, loja))))
+
+    # ── créditos por loja: data → total ───────────────────────────────────
+    linhas_cred = []
+    for c in creditos:
+        dt = _parse(str(c["data"]))
+        if dt is not None:
+            linhas_cred.append((str(c["loja"]), dt.date(), float(c["debito"])))
+    cred_loja: dict[str, dict] = {}
+    for lj, d, valor in _redistribuir_compartilhados(linhas_cred, dias_loja):
+        cred_loja.setdefault(lj, {})
+        cred_loja[lj][d] = cred_loja[lj].get(d, 0.0) + valor
 
     linhas = []
 
@@ -261,6 +356,7 @@ def conciliar() -> list[dict]:
         dias = sorted(dias_loja.get(loja, []))
         cred = cred_loja.get(loja, {})
         grupos, sobras = _casar_dias(dias, cred)
+        blocos: list = []
         for d in sorted(cred):
             if not grupos[d]:
                 # crédito sem depósito correspondente
@@ -280,11 +376,27 @@ def conciliar() -> list[dict]:
                     "observacao":            "",
                 })
                 continue
-            _linhas_grupo(loja, _fmt(d), [_fmt(dias[j][0]) for j in grupos[d]], cred[d], True)
-        # dias sem crédito: agrupados pelo crédito previsto
+            blocos.append(([d], {dias[j][0] for j in grupos[d]}))
+        # dia dividido (parte creditada com outro dia): os créditos que dividem um dia viram um grupo só
+        juntos: list = []
+        for creds, ds in blocos:
+            for outro in [b for b in juntos if b[1] & ds]:
+                juntos.remove(outro)
+                creds, ds = creds + outro[0], ds | outro[1]
+            juntos.append((creds, ds))
+        com_credito = set()
+        for creds, ds in sorted(juntos, key=lambda b: min(b[0])):
+            com_credito |= ds
+            _linhas_grupo(loja, _fmt(max(creds)), [_fmt(x) for x in sorted(ds)],
+                          sum(cred[c] for c in creds), True)
+        # dias sem crédito (a parte que sobrou de um dia já num grupo entra como diferença dele):
+        # agrupados pelo crédito previsto
         sem: dict = {}
+        vistos = set(com_credito)
         for j in sobras:
-            sem.setdefault(dias[j][1], []).append(_fmt(dias[j][0]))
+            if dias[j][0] not in vistos:
+                vistos.add(dias[j][0])
+                sem.setdefault(dias[j][1], []).append(_fmt(dias[j][0]))
         for prev in sorted(sem):
             _linhas_grupo(loja, _fmt(prev), sem[prev], 0.0, False)
 

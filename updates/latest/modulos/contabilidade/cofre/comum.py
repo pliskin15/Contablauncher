@@ -79,11 +79,13 @@ def loja_uf() -> dict[str, str]:
 
 # aceita "LOJA.57", "LOJA. 57", "LOJA 39" e "REF. NOSSO DEPOSITO LOJA 18" (o extrato varia espaço, ponto e traço)
 _RE_LOJA = re.compile(r"NOSSO DEPOSITO\s*-?\s*LOJA\s*\.?\s*(\d+)", re.IGNORECASE)
+# Razão novo, filial 04 (loja 54) a partir de out/2026: "REF.DEPOSITO LJ 54"
+_RE_LOJA_LJ = re.compile(r"REF\.?\s*DEPOSITO\s+LJ\s*\.?\s*(\d+)", re.IGNORECASE)
 
 
 def extrair_loja(historico: str) -> str | None:
     """Retorna '1', '12', etc., ou None se não bater o padrão."""
-    m = _RE_LOJA.search(str(historico))
+    m = _RE_LOJA.search(str(historico)) or _RE_LOJA_LJ.search(str(historico))
     if m:
         return str(int(m.group(1)))   # remove zero à esquerda → '1', '12'
     return None
@@ -135,6 +137,8 @@ def _ler_creditos_razao_novo(path: str) -> list[dict]:
             continue
         data = _data_br(bruto)
         loja = extrair_loja(row["Historico"])
+        if not loja and txt(row, "Historico").upper() == "BRINKSPAY":
+            loja = "?"          # crédito sem número de loja: resolvido pela filial logo abaixo
         if not data or not loja:
             continue
         debito = pd.to_numeric(row["Debito"], errors="coerce")
@@ -151,6 +155,17 @@ def _ler_creditos_razao_novo(path: str) -> list[dict]:
             "conta_partida":  txt(row, "Contra Partida Masc"),
             "arquivo_origem": os.path.basename(path),
         })
+
+    # "BRINKSPAY" sem loja (filial 04, loja 54, de 15/09/2026 em diante, lote FIN000): é da única loja da filial
+    lojas_filial: dict[str, set] = {}
+    for r in linhas:
+        if r["loja"] != "?":
+            lojas_filial.setdefault(r["centro_custo"], set()).add(r["loja"])
+    for r in linhas:
+        if r["loja"] == "?":
+            unica = lojas_filial.get(r["centro_custo"], set())
+            r["loja"] = next(iter(unica)) if len(unica) == 1 and r["debito"] > 0 else None
+    linhas = [r for r in linhas if r["loja"]]
 
     com_lote_brinks = {(r["centro_custo"], r["data"][3:]) for r in linhas if r["lote"].upper() == "BRINKS"}
     return [r for r in linhas

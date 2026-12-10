@@ -225,7 +225,7 @@ def get_resumo_depositos_brinks(
 def get_inclusoes_brinks() -> list[dict]:
     """Data do depósito × data de inclusão no cofre de cada lançamento (o banco credita pela inclusão)."""
     inicializar()
-    return _buscar("depositos_brinks", "data_deposito, data_inclusao, loja", "data_deposito",
+    return _buscar("depositos_brinks", "data_deposito, data_inclusao, loja, valor", "data_deposito",
                    None, None, None)
 
 
