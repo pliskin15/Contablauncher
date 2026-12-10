@@ -1,7 +1,7 @@
 {
-  "version": "7.11",
-  "released_at": "2026-12-09 08:47:53",
-  "base_url": "https://raw.githubusercontent.com/pliskin15/Contablauncher/2b1180e1f5987e5f17daec1afc95bc2682892b9b/updates/latest",
+  "version": "7.12",
+  "released_at": "2026-12-10 10:41:58",
+  "base_url": "https://raw.githubusercontent.com/pliskin15/Contablauncher/793d9b9a47f83b60fe760c5f0aaf112e0cf7ae15/updates/latest",
   "files": {
     "_internal/_asyncio.pyd": {
       "sha256": "f9594a2a4f45570dbfdf1f3471194ae7b27dc117c54b9af6bc22df9c93830f8b",
@@ -10208,8 +10208,8 @@
       "size": 21012
     },
     "modulos/contabilidade/cofre/comum.py": {
-      "sha256": "767621aa134c7ab517d3dd75295b0e015648dfbff621d97ad1039dfac60e6743",
-      "size": 9711
+      "sha256": "ebbdb8111943998eee7d4cd7b7419fec622f505f5a43c42128f5b5aa013db03b",
+      "size": 13342
     },
     "modulos/contabilidade/cofre/prossegur_regras.py": {
       "sha256": "c8ce7745cd0a5a8db9d4fcfa5cc9033b95261ea7a20d311fa0a1e4f12127953d",
@@ -10292,8 +10292,8 @@
       "size": 10993
     },
     "modulos/contabilidade/core/database.py": {
-      "sha256": "b559fe2dd8d93f7bb2ce5b3c5d7269775078d25bef2e08d0ac79468630f5cc24",
-      "size": 16335
+      "sha256": "c540eb4ae8ed04237147b6f28cb6d0ba29b6dc2cf4764b71ef81fae86fe77673",
+      "size": 18126
     },
     "modulos/contabilidade/core/database_local.py": {
       "sha256": "cbd4252159fad8692723728622ce17eb5f77322b85e1ea9c13ab3931382e7144",
@@ -10584,8 +10584,8 @@
       "size": 26861
     },
     "modulos/contabilidade/ui_qt/cofre.py": {
-      "sha256": "c1e96b04e9e21656823024e275e3d08ab63788c5d0b0e095877afd26ef700800",
-      "size": 39864
+      "sha256": "6a5041bb1db4379d3ced0dfec6ff1fc432b6f6ae341240da9a3fdd4c1c8acefe",
+      "size": 39142
     },
     "modulos/contabilidade/ui_qt/comum.py": {
       "sha256": "53991d9c2913abefdc1d4deb16ad50e99fad57defe47d2521e4e4aadb883a63f",
@@ -10680,7 +10680,7 @@
       "size": 29092250
     },
     "versao.txt": {
-      "sha256": "93d6697593bfc8d1e2028677ab4158f98a347a45b6d2732b7fb6ac09b2eada45",
+      "sha256": "67eb5abd121d3fa572ae5e125d8075a225f4e8ace3657280987e8529738dda29",
       "size": 5
     }
   }
