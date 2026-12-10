@@ -10,7 +10,10 @@ O que muda em relação às telas antigas (só apresentação):
       passar o mouse (loja, dia, depósito, crédito, memorando);
     - o detalhe abre como janela do Prisma, com os valores editáveis direto nos campos; ao salvar, o painel
       é atualizado (na Brinks antiga só refletia depois de clicar em Atualizar);
-    - Depósitos e Créditos ganham filtro por loja; as consultas ao banco rodam em segundo plano.
+    - Depósitos e Créditos ganham filtro por loja; as consultas ao banco rodam em segundo plano;
+    - (dez/2026) Depósitos e Créditos por mês, lançamento a lançamento, com ajuste manual: mudar loja, data e
+      valor, ignorar, desfazer e incluir lançamento manual — o importado nunca é sobrescrito (colunas de
+      ajuste de tools/supabase_cofre_ajustes.sql) e a conciliação usa o ajustado.
 """
 from __future__ import annotations
 
@@ -19,9 +22,9 @@ from datetime import datetime
 
 from PyQt6.QtCore import QPoint, QRect, QSize, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QColor, QFont, QPainter, QPen
-from PyQt6.QtWidgets import (QButtonGroup, QComboBox, QDialog, QFileDialog, QFormLayout, QHBoxLayout, QLabel,
-                             QLineEdit, QListWidget, QListWidgetItem, QMessageBox, QPushButton, QScrollArea,
-                             QStackedWidget, QToolTip, QVBoxLayout, QWidget)
+from PyQt6.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QDialog, QFileDialog, QFormLayout, QHBoxLayout,
+                             QLabel, QLineEdit, QListWidget, QListWidgetItem, QMessageBox, QPushButton, QScrollArea,
+                             QSplitter, QStackedWidget, QToolTip, QVBoxLayout, QWidget)
 
 from cofre import brinks_regras, comum, prossegur_regras
 from compartilhado.conciliacao.tela_comum import _ajustar_colunas, _btn, _cell, _tabela
@@ -558,23 +561,261 @@ class PainelConciliacao(QWidget):
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# Depósitos e Créditos
+# Depósitos e Créditos — lançamentos com ajuste manual
 # ─────────────────────────────────────────────────────────────────────────────
-class PainelTabela(QWidget):
-    """Base de Depósitos/Créditos: importar planilha, tabela do banco, total e filtro por loja."""
+TABELA_DB = {("brinks", "Depósitos"): "depositos_brinks", ("brinks", "Créditos"): "creditos_brinks",
+             ("prossegur", "Depósitos"): "depositos_prossegur", ("prossegur", "Créditos"): "creditos_prossegur"}
+SQL_AJUSTES = "tools/supabase_cofre_ajustes.sql"
+
+
+def _dt(txt) -> datetime:
+    try:
+        return datetime.strptime(str(txt)[:10].replace("-", "/"), "%d/%m/%Y")
+    except ValueError:
+        return datetime.min
+
+
+def _int_loja(v) -> int:
+    try:
+        return int(str(v))
+    except ValueError:
+        return 10 ** 6
+
+
+def _lojas_do_mapa() -> list[str]:
+    return sorted({str(e["loja"]) for e in comum.carregar_mapa().get("lojas", [])}, key=_int_loja)
+
+
+class Lancamento:
+    """Uma linha do banco com o ajuste aplicado (o que a conciliação enxerga) e o original."""
+
+    def __init__(self, tabela: str, raw: dict):
+        from core import database as db
+        self.tabela, self.raw = tabela, raw
+        self.col_data, self.col_valor, self.col_hora = db.CAMPOS_LANC[tabela]
+        ef = db.efetivo(tabela, raw)
+        self.ignorado = ef is None
+        ef = ef or raw
+        self.id = raw.get("id")
+        self.loja = str(ef.get("loja") or "—")
+        self.data = str(ef.get(self.col_data) or "")
+        self.valor = float(ef.get(self.col_valor) or 0)
+        self.loja_orig = str(raw.get("loja") or "—")
+        self.data_orig = str(raw.get(self.col_data) or "")
+        self.valor_orig = float(raw.get(self.col_valor) or 0)
+        self.manual = raw.get("arquivo_origem") == "manual"
+        self.ajustado = "original" in ef
+
+    @property
+    def marcado(self) -> bool:
+        return self.ajustado or self.ignorado or self.manual
+
+    def situacao(self) -> str:
+        obs = (self.raw.get("ajuste_obs") or "").strip()
+        if self.ignorado:
+            partes = ["Ignorado"]
+        else:
+            partes = []
+            if self.loja != self.loja_orig:
+                partes.append(f"loja {self.loja_orig} → {self.loja}")
+            if self.data != self.data_orig:
+                partes.append(f"data {self.data_orig} → {self.data}")
+            if abs(self.valor - self.valor_orig) > 0.004:
+                partes.append(f"valor {brl(self.valor_orig)} → {brl(self.valor)}")
+            if self.manual:
+                partes.insert(0, "Lançamento manual")
+        txt = " · ".join(partes)
+        return f"{txt} — {obs}" if txt and obs else txt
+
+    def status_cor(self) -> str:
+        """Cor da linha: amarelo ajustado, vermelho (riscado) ignorado, azul manual, neutro o resto."""
+        if self.ignorado:
+            return "pendente"
+        if self.ajustado:
+            return "parcial"
+        return "outra_conta" if self.manual else "ignorado"
+
+
+class EditarLancamentosDialog(QDialog):
+    """Muda loja, data e (com um lançamento só) valor; o original continua guardado."""
+
+    def __init__(self, itens: list[Lancamento], lojas: list[str], parent=None):
+        super().__init__(parent)
+        self.itens = itens
+        n = len(itens)
+        self.setWindowTitle("Ajustar lançamento" if n == 1 else f"Ajustar {n} lançamentos")
+        self.setMinimumWidth(460)
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(18, 14, 18, 14)
+        lay.setSpacing(10)
+        tt = QLabel(self.windowTitle())
+        tt.setObjectName("tela_titulo")
+        lay.addWidget(tt)
+        if n == 1:
+            it = itens[0]
+            lay.addWidget(texto_mudo(f"Importado: loja {it.loja_orig} · {it.data_orig} · {brl(it.valor_orig)}"))
+        else:
+            lay.addWidget(texto_mudo(f"{n} lançamentos selecionados · total {brl(sum(i.valor for i in itens))}. "
+                                     "Deixe em branco o que não deve mudar."))
+        f = QFormLayout()
+        f.setVerticalSpacing(8)
+        f.setHorizontalSpacing(16)
+        lojas_sel = {i.loja for i in itens}
+        datas_sel = {i.data for i in itens}
+        self.loja = QComboBox()
+        self.loja.setEditable(True)
+        self.loja.addItems([""] + lojas)
+        self.loja.setCurrentText(next(iter(lojas_sel)) if len(lojas_sel) == 1 else "")
+        self.loja.lineEdit().setPlaceholderText("várias — manter" if len(lojas_sel) > 1 else "")
+        f.addRow("Loja", self.loja)
+        self.data = QLineEdit(next(iter(datas_sel)) if len(datas_sel) == 1 else "")
+        self.data.setPlaceholderText("várias — manter" if len(datas_sel) > 1 else "DD/MM/AAAA")
+        f.addRow("Data", self.data)
+        self.valor = None
+        if n == 1:
+            self.valor = CampoValor(itens[0].valor)
+            f.addRow("Valor", self.valor)
+        self.obs = QLineEdit(itens[0].raw.get("ajuste_obs") or "" if n == 1 else "")
+        self.obs.setMaxLength(200)
+        self.obs.setPlaceholderText("Motivo do ajuste (obrigatório)")
+        f.addRow("Motivo", self.obs)
+        lay.addLayout(f)
+        self.lbl_erro = QLabel()
+        self.lbl_erro.setStyleSheet(f"color: {COLORS['NEGATIVO']};")
+        lay.addWidget(self.lbl_erro)
+        bts = QHBoxLayout()
+        bts.addStretch(1)
+        cancelar = _btn("Cancelar")
+        cancelar.setObjectName("btn_secundario")
+        cancelar.clicked.connect(self.reject)
+        salvar = _btn("Salvar ajuste", largura=130)
+        salvar.clicked.connect(self._salvar)
+        bts.addWidget(cancelar)
+        bts.addWidget(salvar)
+        lay.addLayout(bts)
+        self.resultado: dict = {}
+
+    def _salvar(self) -> None:
+        loja = self.loja.currentText().strip()
+        data = self.data.text().strip()
+        obs = self.obs.text().strip()
+        if loja and not loja.isdigit():
+            self.lbl_erro.setText("Loja deve ser o número da loja.")
+            return
+        if data and not comum.data_valida(data):
+            self.lbl_erro.setText("Data inválida — use DD/MM/AAAA.")
+            return
+        if not obs:
+            self.lbl_erro.setText("Informe o motivo do ajuste.")
+            return
+        if self.valor is not None:
+            self.valor._fim()
+        self.resultado = {"loja": str(int(loja)) if loja else None, "data": data or None,
+                          "valor": None if self.valor is None else self.valor.valor, "obs": obs}
+        self.accept()
+
+
+class NovoLancamentoDialog(QDialog):
+    """Lançamento que não veio na importação (fica marcado como manual)."""
+
+    def __init__(self, titulo: str, lojas: list[str], com_hora: bool, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle(titulo)
+        self.setMinimumWidth(420)
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(18, 14, 18, 14)
+        lay.setSpacing(10)
+        tt = QLabel(titulo)
+        tt.setObjectName("tela_titulo")
+        lay.addWidget(tt)
+        f = QFormLayout()
+        f.setVerticalSpacing(8)
+        self.loja = QComboBox()
+        self.loja.setEditable(True)
+        self.loja.addItems([""] + lojas)
+        f.addRow("Loja", self.loja)
+        self.data = QLineEdit()
+        self.data.setPlaceholderText("DD/MM/AAAA")
+        f.addRow("Data", self.data)
+        self.hora = None
+        if com_hora:
+            self.hora = QLineEdit("12:00")
+            self.hora.setPlaceholderText("HH:MM")
+            self.hora.setToolTip("A hora entra no crédito previsto (corte do banco)")
+            f.addRow("Hora", self.hora)
+        self.valor = CampoValor(0.0)
+        f.addRow("Valor", self.valor)
+        self.obs = QLineEdit()
+        self.obs.setMaxLength(200)
+        self.obs.setPlaceholderText("Motivo (obrigatório)")
+        f.addRow("Motivo", self.obs)
+        lay.addLayout(f)
+        self.lbl_erro = QLabel()
+        self.lbl_erro.setStyleSheet(f"color: {COLORS['NEGATIVO']};")
+        lay.addWidget(self.lbl_erro)
+        bts = QHBoxLayout()
+        bts.addStretch(1)
+        cancelar = _btn("Cancelar")
+        cancelar.setObjectName("btn_secundario")
+        cancelar.clicked.connect(self.reject)
+        ok = _btn("Incluir", largura=110)
+        ok.clicked.connect(self._salvar)
+        bts.addWidget(cancelar)
+        bts.addWidget(ok)
+        lay.addLayout(bts)
+        self.resultado: dict = {}
+
+    def _salvar(self) -> None:
+        self.valor._fim()
+        loja, data, obs = self.loja.currentText().strip(), self.data.text().strip(), self.obs.text().strip()
+        hora = self.hora.text().strip() if self.hora else "12:00"
+        try:
+            datetime.strptime(hora, "%H:%M")
+        except ValueError:
+            self.lbl_erro.setText("Hora inválida — use HH:MM.")
+            return
+        if not loja.isdigit():
+            self.lbl_erro.setText("Informe o número da loja.")
+            return
+        if not comum.data_valida(data):
+            self.lbl_erro.setText("Data inválida — use DD/MM/AAAA.")
+            return
+        if self.valor.valor <= 0:
+            self.lbl_erro.setText("Informe o valor.")
+            return
+        if not obs:
+            self.lbl_erro.setText("Informe o motivo.")
+            return
+        self.resultado = {"loja": str(int(loja)), "data": data, "hora": hora + ":00", "valor": self.valor.valor,
+                          "obs": obs}
+        self.accept()
+
+
+class PainelLancamentos(QWidget):
+    """Base de Depósitos/Créditos: importar, ver por mês e ajustar lançamento a lançamento.
+
+    O ajuste nunca apaga nem sobrescreve o importado — loja, data e valor ajustados ficam guardados ao lado do
+    original (dá para desfazer), e a conciliação passa a usar o ajustado."""
     TITULO = ""
-    COLUNAS: list[tuple[str, str]] = []
+    ITEM = ""                                        # "Depósitos" / "Créditos"
+    COLS_LANC: list[tuple[str, str]] = []
     RODAPE = ""
+    FILTRO_ARQ = EXCEL
+    alterou = pyqtSignal(str)                        # transportadora — o Painel precisa reconciliar
 
     def __init__(self, transportadora: str, parent=None):
         super().__init__(parent)
         self.t = transportadora
         self.r = REGRAS[transportadora]
-        self.dados: list[dict] = []
+        self.tabela_db = TABELA_DB[(transportadora, self.ITEM)]
+        self.itens: list[Lancamento] = []
+        self.editavel = False
         self._tarefa: Tarefa | None = None
+        self._mes_inicial = True
         self._montar()
         self.carregar()
 
+    # ------------------------------------------------------------------ montagem
     def _montar(self) -> None:
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
@@ -582,36 +823,99 @@ class PainelTabela(QWidget):
         tit = QLabel(f"{self.TITULO} — {NOME[self.t]}")
         tit.setObjectName("grupo_titulo")
         lay.addWidget(tit)
+
         bar = QHBoxLayout()
         bar.setSpacing(8)
         self.btn_importar = _btn("Importar planilha…", largura=150)
         self.btn_importar.clicked.connect(self.importar)
         bar.addWidget(self.btn_importar)
         self._botoes_extras(bar)
-        self.lbl_info = texto_mudo("Dados carregados do banco")
-        bar.addWidget(self.lbl_info, 1)
+        bar.addSpacing(12)
+        hoje = datetime.now()
+        self.cmb_mes = QComboBox()
+        self.cmb_mes.addItems([f"{n:02d} – {comum.MESES_PT[n]}" for n in range(1, 13)])
+        self.cmb_mes.setCurrentIndex(hoje.month - 1)
+        self.cmb_ano = QComboBox()
+        self.cmb_ano.addItems([str(a) for a in range(hoje.year - 3, hoje.year + 2)])
+        self.cmb_ano.setCurrentText(str(hoje.year))
+        for rot, cmb in (("Mês", self.cmb_mes), ("Ano", self.cmb_ano)):
+            bar.addWidget(texto_mudo(rot))
+            cmb.currentIndexChanged.connect(self.carregar)
+            bar.addWidget(cmb)
         self.filtro = QLineEdit()
         self.filtro.setPlaceholderText("Filtrar loja")
-        self.filtro.setFixedWidth(130)
+        self.filtro.setFixedWidth(110)
         self.filtro.textChanged.connect(self._preencher)
         bar.addWidget(self.filtro)
-        self.ind_total = Indicador("Total geral")
-        bar.addWidget(self.ind_total)
+        self.chk_ajustados = QCheckBox("Só ajustados")
+        self.chk_ajustados.setToolTip("Mostra só lançamentos ajustados, ignorados ou incluídos à mão")
+        self.chk_ajustados.toggled.connect(self._preencher)
+        bar.addWidget(self.chk_ajustados)
+        bar.addStretch(1)
+        self.ind_total = Indicador("Total do mês")
+        self.ind_total.setMinimumWidth(190)
+        self.ind_qtd = Indicador("Lançamentos")
+        self.ind_ajust = Indicador("Ajustados")
+        for i in (self.ind_total, self.ind_qtd, self.ind_ajust):
+            bar.addWidget(i)
         lay.addLayout(bar)
-        self.tabela = _tabela([c for _, c in self.COLUNAS])
-        self.tabela.doubleClicked.connect(lambda i: self._duplo_clique(i.row()))
-        lay.addWidget(self.tabela, 1)
+
+        self.lbl_info = texto_mudo("Carregando…")
+        lay.addWidget(self.lbl_info)
+        self.lbl_aviso = QLabel(f"Edição desativada: rode {SQL_AJUSTES} no SQL Editor do Supabase (uma vez) para "
+                                "liberar os ajustes.")
+        self.lbl_aviso.setWordWrap(True)
+        self.lbl_aviso.setStyleSheet(f"color: {COLORS['ALERTA']};")
+        self.lbl_aviso.hide()
+        lay.addWidget(self.lbl_aviso)
+
+        self.tabela = _tabela([c for _, c in self.COLS_LANC], multisel=True)
+        self.tabela.doubleClicked.connect(lambda _i: self.editar())
+        self.tabela.itemSelectionChanged.connect(self._selecao)
+
+        acoes = QHBoxLayout()
+        acoes.setSpacing(8)
+        self.lbl_lanc = QLabel("Lançamentos")
+        self.lbl_lanc.setObjectName("label_sec")
+        acoes.addWidget(self.lbl_lanc)
+        acoes.addStretch(1)
+        self.btn_editar = _btn("Ajustar…")
+        self.btn_editar.setToolTip("Mudar loja, data ou valor dos lançamentos selecionados (duplo clique também)")
+        self.btn_ignorar = _btn("Ignorar")
+        self.btn_ignorar.setToolTip("Tira da conciliação sem apagar (lançamento duplicado, estorno…)")
+        self.btn_restaurar = _btn("Restaurar")
+        self.btn_restaurar.setToolTip("Volta a considerar um lançamento ignorado")
+        self.btn_desfazer = _btn("Desfazer ajuste")
+        self.btn_desfazer.setToolTip("Volta loja, data e valor ao que foi importado")
+        self.btn_novo = _btn("Novo lançamento…")
+        self.btn_novo.setToolTip("Incluir um lançamento que não veio na importação")
+        for b in (self.btn_editar, self.btn_ignorar, self.btn_restaurar, self.btn_desfazer, self.btn_novo):
+            if b is not self.btn_editar:
+                b.setObjectName("btn_secundario")
+            acoes.addWidget(b)
+        self.btn_editar.clicked.connect(self.editar)
+        self.btn_ignorar.clicked.connect(lambda: self.ignorar(True))
+        self.btn_restaurar.clicked.connect(lambda: self.ignorar(False))
+        self.btn_desfazer.clicked.connect(self.desfazer)
+        self.btn_novo.clicked.connect(self.novo)
+
+        lanc = QWidget()
+        ll = QVBoxLayout(lanc)
+        ll.setContentsMargins(0, 0, 0, 0)
+        ll.setSpacing(6)
+        ll.addLayout(acoes)
+        ll.addWidget(self.tabela, 1)
+        self._corpo(lay, lanc)
         lay.addWidget(texto_mudo(self.RODAPE))
+        self._selecao()
+
+    def _corpo(self, lay, lanc: QWidget) -> None:
+        lay.addWidget(lanc, 1)
 
     def _botoes_extras(self, bar) -> None:
         pass
 
-    def _buscar(self) -> list[dict]:
-        raise NotImplementedError
-
-    def _importar_arquivo(self, caminho: str):
-        raise NotImplementedError
-
+    # ------------------------------------------------------------------ dados
     def ocupado(self) -> bool:
         return self._tarefa is not None and self._tarefa.isRunning()
 
@@ -629,43 +933,196 @@ class PainelTabela(QWidget):
     def _fim(self) -> None:
         self._tarefa = None
         self.btn_importar.setEnabled(True)
+        self._selecao()
 
     def _falhou(self, msg: str) -> None:
         self.lbl_info.setText(f"⚠  {msg.splitlines()[0] if msg else 'Erro'}")
         QMessageBox.critical(self, f"{self.TITULO} — {NOME[self.t]}", msg)
 
-    def carregar(self) -> None:
-        self._rodar(self._buscar, self._carregado)
+    def mes_ano(self) -> tuple[int, int]:
+        return self.cmb_mes.currentIndex() + 1, int(self.cmb_ano.currentText())
 
-    def _carregado(self, dados: list[dict]) -> None:
-        self.dados = dados
+    def carregar(self, *_) -> None:
+        from core import database as db
+        inicial = self._mes_inicial
+        self._mes_inicial = False
+
+        def buscar():
+            mes_ano = (db.ultimo_mes(self.tabela_db) if inicial else None) or self.mes_ano()
+            return mes_ano, db.ajustes_disponiveis(self.tabela_db), \
+                db.listar_lancamentos(self.tabela_db, mes_ano[0], mes_ano[1])
+        self.lbl_info.setText("Carregando…")
+        self._rodar(buscar, self._carregado)
+
+    def _carregado(self, res) -> None:
+        (mes, ano), self.editavel, rows = res
+        if (mes, ano) != self.mes_ano():             # mês inicial = último importado
+            self.cmb_mes.blockSignals(True)
+            self.cmb_ano.blockSignals(True)
+            self.cmb_mes.setCurrentIndex(mes - 1)
+            if self.cmb_ano.findText(str(ano)) < 0:
+                self.cmb_ano.addItem(str(ano))
+            self.cmb_ano.setCurrentText(str(ano))
+            self.cmb_mes.blockSignals(False)
+            self.cmb_ano.blockSignals(False)
+        self.lbl_aviso.setVisible(not self.editavel)
+        sufixo = f"/{mes:02d}/{ano}"
+        itens = [Lancamento(self.tabela_db, r) for r in rows]
+        # do mês: pela data que vale; os que saíram do mês por ajuste continuam visíveis (marcados)
+        self.itens = [i for i in itens if i.data.endswith(sufixo) or i.data_orig.endswith(sufixo)]
+        self.itens.sort(key=lambda i: (_dt(i.data), _int_loja(i.loja), str(i.raw.get(i.col_hora) or ""),
+                                       i.id or 0))
+        self.lbl_info.setText(f"{comum.MESES_PT[mes]}/{ano} · dados do banco")
         self._preencher()
 
-    def _visiveis(self) -> list[tuple[int, dict]]:
+    def _filtrados(self) -> list[Lancamento]:
         f = self.filtro.text().strip().lower()
-        return [(i, d) for i, d in enumerate(self.dados) if not f or f == str(d.get("loja") or "—").lower()]
+        so = self.chk_ajustados.isChecked()
+        return [i for i in self.itens
+                if (not f or f in (i.loja.lower(), i.loja_orig.lower())) and (not so or i.marcado)]
+
+    def _no_mes(self, i: Lancamento) -> bool:
+        mes, ano = self.mes_ano()
+        return i.data.endswith(f"/{mes:02d}/{ano}")
+
+    def _indicadores(self, itens: list[Lancamento]) -> None:
+        validos = [i for i in itens if not i.ignorado and self._no_mes(i)]
+        self.ind_total.definir(brl(sum(i.valor for i in validos)))
+        self.ind_qtd.definir(str(len(validos)))
+        self.ind_ajust.definir(str(sum(1 for i in itens if i.marcado)))
 
     def _preencher(self, *_) -> None:
-        vis = self._visiveis()
-        t = self.tabela
-        t.setRowCount(len(vis))
-        total = 0.0
-        for r, (i, d) in enumerate(vis):
-            for c, (k, _) in enumerate(self.COLUNAS):
-                v = d.get(k)
-                if k in ("total", "debito"):
-                    total += float(v or 0)
-                    it = _cell(brl(v), "ignorado", alinhamento=DIREITA)
-                else:
-                    it = _cell("—" if v in (None, "") else v, "ignorado", alinhamento=CENTRO)
-                if c == 0:
-                    it.setData(Qt.ItemDataRole.UserRole, i)
-                t.setItem(r, c, it)
-        _ajustar_colunas(t, largura_max=260)
-        self.ind_total.definir(brl(total))
+        itens = self._filtrados()
+        self._indicadores(itens)
+        self._mostrar_lancamentos(itens)
 
-    def _duplo_clique(self, linha: int) -> None:
-        pass
+    def _valor_coluna(self, i: Lancamento, k: str):
+        if k == "data":
+            return i.data
+        if k == "loja":
+            return i.loja
+        if k == "valor":
+            return brl(i.valor)
+        if k == "situacao":
+            return i.situacao()
+        if k == "hora":
+            return str(i.raw.get(i.col_hora) or "")[11:19]
+        v = i.raw.get(k)
+        return "—" if v in (None, "") else v
+
+    def _mostrar_lancamentos(self, itens: list[Lancamento]) -> None:
+        self.visiveis = itens
+        t = self.tabela
+        t.setRowCount(len(itens))
+        for r, i in enumerate(itens):
+            cor = i.status_cor()
+            for c, (k, _) in enumerate(self.COLS_LANC):
+                it = _cell(self._valor_coluna(i, k), cor,
+                           alinhamento=DIREITA if k == "valor" else (CENTRO if k in ("data", "loja", "hora") else None))
+                if i.ignorado:
+                    fnt = it.font()
+                    fnt.setStrikeOut(k != "situacao")
+                    it.setFont(fnt)
+                if i.marcado:
+                    it.setToolTip(i.situacao() or "")
+                t.setItem(r, c, it)
+        _ajustar_colunas(t, largura_max=320)
+        self.lbl_lanc.setText(f"Lançamentos ({len(itens)})")
+        self._selecao()
+
+    def selecionados(self) -> list[Lancamento]:
+        linhas = sorted({ix.row() for ix in self.tabela.selectionModel().selectedRows()})
+        return [self.visiveis[r] for r in linhas if r < len(getattr(self, "visiveis", []))]
+
+    def _selecao(self) -> None:
+        sel = self.selecionados() if hasattr(self, "visiveis") else []
+        livre = self.editavel and not self.ocupado()
+        self.btn_editar.setEnabled(livre and bool(sel) and not any(i.ignorado for i in sel))
+        self.btn_ignorar.setEnabled(livre and any(not i.ignorado for i in sel))
+        self.btn_restaurar.setEnabled(livre and any(i.ignorado for i in sel))
+        self.btn_desfazer.setEnabled(livre and any(i.ajustado or i.ignorado for i in sel))
+        self.btn_novo.setEnabled(livre)
+
+    # ------------------------------------------------------------------ ações
+    def _gravar(self, fn, msg: str) -> None:
+        def feito(_):
+            self.lbl_info.setText(f"✔  {msg}")
+            self.alterou.emit(self.t)
+            QTimer.singleShot(0, self.carregar)
+        self._rodar(fn, feito)
+
+    def editar(self) -> None:
+        sel = [i for i in self.selecionados() if not i.ignorado]
+        if not sel or not self.editavel:
+            return
+        dlg = EditarLancamentosDialog(sel, _lojas_do_mapa(), self)
+        if dlg.exec() != QDialog.DialogCode.Accepted:
+            return
+        novo = dlg.resultado
+        from core import database as db
+
+        def gravar():
+            for i in sel:
+                loja = novo["loja"] or i.loja
+                data = novo["data"] or i.data
+                valor = novo["valor"] if novo["valor"] is not None else i.valor
+                db.gravar_ajuste(self.tabela_db, i.id,
+                                 loja_ajustada=None if loja == i.loja_orig else loja,
+                                 data_ajustada=None if data == i.data_orig else data,
+                                 valor_ajustado=None if abs(valor - i.valor_orig) < 0.005 else valor,
+                                 obs=novo["obs"])
+            return len(sel)
+        self._gravar(gravar, f"{len(sel)} lançamento(s) ajustado(s)")
+
+    def ignorar(self, ignorar: bool) -> None:
+        sel = [i for i in self.selecionados() if i.ignorado != ignorar]
+        if not sel or not self.editavel:
+            return
+        obs = ""
+        if ignorar:
+            from PyQt6.QtWidgets import QInputDialog
+            obs, ok = QInputDialog.getText(self, "Ignorar lançamento(s)",
+                                           f"Motivo para tirar {len(sel)} lançamento(s) da conciliação:")
+            if not ok or not obs.strip():
+                return
+        from core import database as db
+        ids = [i.id for i in sel]
+        self._gravar(lambda: db.ignorar_lancamentos(self.tabela_db, ids, ignorar, obs.strip()),
+                     f"{len(sel)} lançamento(s) {'ignorado(s)' if ignorar else 'restaurado(s)'}")
+
+    def desfazer(self) -> None:
+        sel = [i for i in self.selecionados() if i.ajustado or i.ignorado]
+        if not sel or not self.editavel:
+            return
+        if QMessageBox.question(self, "Desfazer ajuste",
+                                f"Voltar {len(sel)} lançamento(s) ao que foi importado?") \
+                != QMessageBox.StandardButton.Yes:
+            return
+        from core import database as db
+        ids = [i.id for i in sel]
+        self._gravar(lambda: db.desfazer_ajustes(self.tabela_db, ids), f"{len(sel)} ajuste(s) desfeito(s)")
+
+    def novo(self) -> None:
+        if not self.editavel:
+            return
+        com_hora = self.ITEM == "Depósitos"
+        dlg = NovoLancamentoDialog(f"Novo {'depósito' if com_hora else 'crédito'} — {NOME[self.t]}",
+                                   _lojas_do_mapa(), com_hora, self)
+        if dlg.exec() != QDialog.DialogCode.Accepted:
+            return
+        n = dlg.resultado
+        mapa = comum.carregar_mapa()
+        serial = next((s for s, lj in mapa.get("brinks_map", {}).items() if str(lj) == n["loja"]), "")
+        cofre = next((c for c, ljs in mapa.get("prossegur_map", {}).items() if n["loja"] in [str(x) for x in ljs]), "")
+        from core import database as db
+        self._gravar(lambda: db.inserir_lancamento_manual(self.tabela_db, loja=n["loja"], data=n["data"],
+                                                          valor=n["valor"], obs=n["obs"], hora=n["hora"],
+                                                          serial=serial, nome_cofre=cofre),
+                     f"lançamento manual incluído (loja {n['loja']}, {n['data']}, {brl(n['valor'])})")
+
+    # ------------------------------------------------------------------ importação
+    def _importar_arquivo(self, caminho: str):
+        raise NotImplementedError
 
     def importar(self) -> None:
         caminho, _ = QFileDialog.getOpenFileName(self, f"Selecionar planilha — {NOME[self.t]} {self.TITULO}", "",
@@ -673,8 +1130,6 @@ class PainelTabela(QWidget):
         if caminho:
             self.lbl_info.setText("Importando…")
             self._rodar(lambda: self._importar_arquivo(caminho), self._importado)
-
-    FILTRO_ARQ = EXCEL
 
     def _importado(self, r) -> None:
         if r.get("erro_colunas"):
@@ -690,18 +1145,42 @@ class PainelTabela(QWidget):
             QMessageBox.warning(self, "Cofres sem mapeamento",
                                 "Os seguintes nomes de cofre não foram encontrados no JSON:\n\n"
                                 + "\n".join(sorted(r["nao_mapeados"])) + "\n\nVerifique o arquivo codigos_cofres.json.")
-        QTimer.singleShot(0, self.carregar)
+        self.alterou.emit(self.t)
+        msg = self.lbl_info.text()
+        QTimer.singleShot(0, lambda: (self.carregar(), self.lbl_info.setText(msg)))
 
 
-class PainelDepositos(PainelTabela):
+class PainelDepositos(PainelLancamentos):
     TITULO = "Depósitos"
-    COLUNAS = [("data_corte", "Data do depósito"), ("loja", "Loja"), ("qtd", "Qtd."), ("total", "Valor total do dia")]
-    RODAPE = "Duplo clique em uma linha mostra os lançamentos do dia."
+    ITEM = "Depósitos"
+    COLS_RESUMO = [("data", "Data do depósito"), ("loja", "Loja"), ("qtd", "Qtd."), ("total", "Total do dia"),
+                   ("ajustes", "Ajustes")]
+    RODAPE = ("Escolha uma loja/dia em cima para ver os lançamentos embaixo. Selecione um ou vários lançamentos "
+              "(Ctrl/Shift) e use Ajustar… para mudar loja e/ou data — ou o valor, com um só. O importado fica "
+              "guardado: Desfazer ajuste volta ao original.")
 
     def __init__(self, transportadora: str, parent=None):
         if transportadora == "prossegur":
             self.FILTRO_ARQ = "Excel (*.xlsx *.xls);;CSV (*.csv);;Todos (*.*)"
+            self.COLS_LANC = [("data", "Data"), ("hora", "Hora"), ("loja", "Loja"), ("valor", "Valor"),
+                              ("nome_cofre", "Cofre"), ("depositante", "Depositante"), ("arquivo_origem", "Origem"),
+                              ("situacao", "Ajuste")]
+        else:
+            self.COLS_LANC = [("data", "Data"), ("data_inclusao", "Inclusão no cofre"), ("loja", "Loja"),
+                              ("valor", "Valor"), ("depositante", "Depositante"), ("arquivo_origem", "Origem"),
+                              ("situacao", "Ajuste")]
+        self.grupos: list[dict] = []
         super().__init__(transportadora, parent)
+
+    def _corpo(self, lay, lanc: QWidget) -> None:
+        self.resumo = _tabela([c for _, c in self.COLS_RESUMO])
+        self.resumo.itemSelectionChanged.connect(self._grupo_escolhido)
+        sp = QSplitter(Qt.Orientation.Vertical)
+        sp.addWidget(self.resumo)
+        sp.addWidget(lanc)
+        sp.setStretchFactor(0, 3)
+        sp.setStretchFactor(1, 2)
+        lay.addWidget(sp, 1)
 
     def _botoes_extras(self, bar) -> None:
         if self.t == "prossegur":
@@ -711,9 +1190,64 @@ class PainelDepositos(PainelTabela):
             b.clicked.connect(self.remapear)
             bar.addWidget(b)
 
-    def _buscar(self) -> list[dict]:
-        from core import database as db
-        return db.get_resumo_depositos_prossegur() if self.t == "prossegur" else db.get_resumo_depositos_brinks()
+    def _preencher(self, *_) -> None:
+        itens = self._filtrados()
+        self._indicadores(itens)
+        anterior = self._chave_escolhida()
+        grupos: dict[tuple, dict] = {}
+        for i in itens:
+            chaves = {(i.data, i.loja)} | ({(i.data_orig, i.loja_orig)} if i.marcado else set())
+            for k in chaves:
+                g = grupos.setdefault(k, {"data": k[0], "loja": k[1], "qtd": 0, "total": 0.0, "ajustes": 0,
+                                          "itens": []})
+                g["itens"].append(i)
+                if i.marcado:
+                    g["ajustes"] += 1
+                if k == (i.data, i.loja) and not i.ignorado:
+                    g["qtd"] += 1
+                    g["total"] += i.valor
+        mes, ano = self.mes_ano()
+        self.grupos = sorted((g for g in grupos.values() if g["data"].endswith(f"/{mes:02d}/{ano}")),
+                             key=lambda g: (_dt(g["data"]), _int_loja(g["loja"])))
+        t = self.resumo
+        t.blockSignals(True)
+        t.setRowCount(len(self.grupos))
+        for r, g in enumerate(self.grupos):
+            cor = "parcial" if g["ajustes"] else "ignorado"
+            for c, (k, _) in enumerate(self.COLS_RESUMO):
+                v = g[k]
+                if k == "total":
+                    it = _cell(brl(v), cor, alinhamento=DIREITA)
+                elif k == "ajustes":
+                    it = _cell(v or "", cor, alinhamento=CENTRO)
+                else:
+                    it = _cell(v, cor, alinhamento=CENTRO)
+                t.setItem(r, c, it)
+        _ajustar_colunas(t, largura_max=200)
+        t.blockSignals(False)
+        alvo = next((r for r, g in enumerate(self.grupos) if (g["data"], g["loja"]) == anterior), None)
+        if alvo is not None:
+            t.selectRow(alvo)
+        else:
+            self._mostrar_lancamentos([])
+            self.lbl_lanc.setText("Lançamentos — escolha uma loja/dia acima")
+
+    def _chave_escolhida(self) -> tuple | None:
+        if not hasattr(self, "resumo"):
+            return None
+        linhas = self.resumo.selectionModel().selectedRows()
+        if not linhas or linhas[0].row() >= len(self.grupos):
+            return None
+        g = self.grupos[linhas[0].row()]
+        return g["data"], g["loja"]
+
+    def _grupo_escolhido(self) -> None:
+        k = self._chave_escolhida()
+        if k is None:
+            return
+        g = next(g for g in self.grupos if (g["data"], g["loja"]) == k)
+        self._mostrar_lancamentos(g["itens"])
+        self.lbl_lanc.setText(f"Lançamentos — loja {k[1]} · {k[0]} ({len(g['itens'])})")
 
     def _importar_arquivo(self, caminho: str) -> dict:
         from core import database as db
@@ -735,41 +1269,19 @@ class PainelDepositos(PainelTabela):
                                                         "Verifique o arquivo codigos_cofres.json.")
                 return
             self.lbl_info.setText(f"✔  {n} registro(s) remapeado(s)")
+            self.alterou.emit(self.t)
             QTimer.singleShot(0, self.carregar)
         self._rodar(self.r.remapear_lojas, feito)
 
-    def _duplo_clique(self, linha: int) -> None:
-        it = self.tabela.item(linha, 0)
-        if it is None:
-            return
-        d = self.dados[it.data(Qt.ItemDataRole.UserRole)]
-        from core import database as db
-        try:
-            if self.t == "prossegur":
-                loja = d["loja"] or "—"
-                lanc = db.get_lancamentos_dia_prossegur(d["data_corte"], loja)
-                cols = [("data_hora", "Data / hora"), ("tipo", "Tipo"), ("valor", "Montante"),
-                        ("nome_cofre", "Nome do cofre"), ("depositante", "Depositante"), ("cliente", "Cliente")]
-            else:
-                loja = d["loja"]
-                lanc = [{**x, "data_inclusao": x.get("data_inclusao", x.get("inclusao", ""))}
-                        for x in db.get_lancamentos_dia_brinks(d["data_corte"], d["nr_serial"])]
-                cols = [("data_inclusao", "Data de inclusão"), ("valor", "Valor"), ("depositante", "Depositante")]
-        except Exception as e:                       # noqa: BLE001
-            QMessageBox.critical(self, "Depósitos", f"Não foi possível buscar os lançamentos.\n\n{e}")
-            return
-        ListaLancamentos(f"Depósitos {NOME[self.t]} — Loja {loja} — {d['data_corte']}", cols, lanc, self).exec()
 
-
-class PainelCreditos(PainelTabela):
+class PainelCreditos(PainelLancamentos):
     TITULO = "Créditos"
-    COLUNAS = [("data", "Data"), ("loja", "Loja"), ("debito", "Débito")]
-    RODAPE = ('Razão Contábil (modelo novo ou Modelo I): só os lançamentos "NOSSO DEPOSITO - LOJA.XX". '
-              'Loja/dia que já tem crédito no banco é ignorado na importação.')
-
-    def _buscar(self) -> list[dict]:
-        from core import database as db
-        return db.get_creditos_prossegur() if self.t == "prossegur" else db.get_creditos_brinks()
+    ITEM = "Créditos"
+    COLS_LANC = [("data", "Data"), ("loja", "Loja"), ("valor", "Valor"), ("historico", "Histórico"),
+                 ("lote", "Lote"), ("arquivo_origem", "Origem"), ("situacao", "Ajuste")]
+    RODAPE = ('Razão Contábil (modelo novo ou Modelo I): só os lançamentos "NOSSO DEPOSITO - LOJA.XX". Loja/dia '
+              "que já tem crédito no banco é ignorado na importação. Ajustar… muda loja, data ou valor do crédito; "
+              "o importado fica guardado.")
 
     def _importar_arquivo(self, caminho: str) -> dict:
         from core import database as db
@@ -828,9 +1340,17 @@ class TelaCofre(QWidget):
         if chave not in self.paineis:                # cada painel é montado na primeira vez que é aberto
             transp, item = chave
             p = {"Painel": PainelConciliacao, "Depósitos": PainelDepositos, "Créditos": PainelCreditos}[item](transp)
+            if isinstance(p, PainelLancamentos):
+                p.alterou.connect(self._dados_mudaram)
             self.paineis[chave] = p
             self.pilha.addWidget(p)
         self.pilha.setCurrentWidget(self.paineis[chave])
+
+    def _dados_mudaram(self, transportadora: str) -> None:
+        """Depósito/crédito ajustado ou importado: o Painel daquela transportadora reconcilia."""
+        p = self.paineis.get((transportadora, "Painel"))
+        if p is not None:
+            p.atualizar()
 
     def abrir(self, transportadora: str, item: str) -> QWidget:
         self.menu.setCurrentRow(self.MENU.index((transportadora, item)))

@@ -150,6 +150,155 @@ def _agrupar(linhas: list[dict], chave: list[str], soma: str) -> list[dict]:
 
 
 # ──────────────────────────────────────────────────────────────────────────── #
+#  Ajustes manuais em depósitos e créditos (tools/supabase_cofre_ajustes.sql)   #
+# ──────────────────────────────────────────────────────────────────────────── #
+# O valor importado nunca é sobrescrito: loja/data/valor ajustados ficam em colunas próprias e as
+# leituras abaixo devolvem o lançamento "efetivo". Sem as colunas (SQL ainda não rodado) tudo segue
+# como antes e a tela avisa que a edição não está disponível.
+
+COLS_AJUSTE = ["loja_ajustada", "data_ajustada", "valor_ajustado", "ignorado", "ajuste_obs", "ajustado_em"]
+# tabela → (coluna da data, coluna do valor, coluna data/hora que começa pela data ou None)
+CAMPOS_LANC = {
+    "depositos_brinks":    ("data_deposito", "valor", "data_inclusao"),
+    "depositos_prossegur": ("data_deposito", "valor", "data_hora"),
+    "creditos_brinks":     ("data", "debito", None),
+    "creditos_prossegur":  ("data", "debito", None),
+}
+_tem_ajuste: dict[str, bool] = {}
+
+
+def ajustes_disponiveis(tabela: str) -> bool:
+    """True se a tabela já tem as colunas de ajuste (consulta uma vez por sessão)."""
+    if tabela not in _tem_ajuste:
+        try:
+            supabase.table(tabela).select("loja_ajustada").limit(1).execute()
+            _tem_ajuste[tabela] = True
+        except Exception:                # noqa: BLE001 — coluna inexistente
+            _tem_ajuste[tabela] = False
+    return _tem_ajuste[tabela]
+
+
+def _cols(tabela: str, colunas: str) -> str:
+    return colunas + (", " + ", ".join(COLS_AJUSTE) if ajustes_disponiveis(tabela) else "")
+
+
+def efetivo(tabela: str, r: dict) -> dict | None:
+    """Lançamento com o ajuste aplicado (None se ignorado). O original fica em r["original"]."""
+    if r.get("ignorado"):
+        return None
+    col_data, col_valor, col_hora = CAMPOS_LANC[tabela]
+    if not any(r.get(c) not in (None, "") for c in ("loja_ajustada", "data_ajustada", "valor_ajustado")):
+        return r
+    e = dict(r)
+    e["original"] = {"loja": r.get("loja"), "data": r.get(col_data), "valor": r.get(col_valor)}
+    if r.get("loja_ajustada"):
+        e["loja"] = r["loja_ajustada"]
+    if r.get("data_ajustada"):
+        e[col_data] = r["data_ajustada"]
+        if col_hora and r.get(col_hora):
+            # a hora fica; a data passa a ser a ajustada (o motor usa data/hora para o crédito previsto)
+            e[col_hora] = r["data_ajustada"] + str(r[col_hora])[10:]
+    if r.get("valor_ajustado") is not None:
+        e[col_valor] = r["valor_ajustado"]
+    return e
+
+
+def _efetivos(tabela: str, rows: list[dict], loja: str | None = None) -> list[dict]:
+    saida = []
+    for r in rows:
+        e = efetivo(tabela, r)
+        if e is not None and (not loja or str(e.get("loja")) == str(loja)):
+            saida.append(e)
+    return saida
+
+
+def listar_lancamentos(tabela: str, mes: int, ano: int, loja: str | None = None) -> list[dict]:
+    """Lançamentos brutos (com id e colunas de ajuste) do mês — pela data original ou pela ajustada."""
+    inicializar()
+    col_data = CAMPOS_LANC[tabela][0]
+    sufixo = f"%/{mes:02d}/{ano}"
+    vistos: dict = {}
+    colunas_data = [col_data] + (["data_ajustada"] if ajustes_disponiveis(tabela) else [])
+    for col in colunas_data:
+        offset = 0
+        while True:
+            pagina = (supabase.table(tabela).select("*").like(col, sufixo)
+                      .order("id").range(offset, offset + _PAGINA - 1).execute().data or [])
+            for r in pagina:
+                vistos[r["id"]] = r
+            if len(pagina) < _PAGINA:
+                break
+            offset += _PAGINA
+    rows = list(vistos.values())
+    if loja:
+        rows = [r for r in rows if str(r.get("loja_ajustada") or r.get("loja")) == str(loja)
+                or str(r.get("loja")) == str(loja)]
+    return rows
+
+
+def gravar_ajuste(tabela: str, id_: int, *, loja_ajustada: str | None, data_ajustada: str | None,
+                  valor_ajustado: float | None, obs: str) -> None:
+    """Grava os três campos ajustados de um lançamento (None = volta ao valor importado naquele campo)."""
+    inicializar()
+    supabase.table(tabela).update({
+        "loja_ajustada": loja_ajustada, "data_ajustada": data_ajustada,
+        "valor_ajustado": None if valor_ajustado is None else float(valor_ajustado),
+        "ajuste_obs": obs or None, "ajustado_em": _agora(),
+    }).eq("id", id_).execute()
+
+
+def ultimo_mes(tabela: str) -> tuple[int, int] | None:
+    """(mês, ano) do último lançamento importado — mês inicial das telas de Depósitos/Créditos."""
+    inicializar()
+    col = CAMPOS_LANC[tabela][0]
+    r = supabase.table(tabela).select(col).order("id", desc=True).limit(1).execute().data or []
+    try:
+        d = datetime.strptime(str(r[0][col])[:10], "%d/%m/%Y")
+        return d.month, d.year
+    except (IndexError, ValueError):
+        return None
+
+
+def ignorar_lancamentos(tabela: str, ids: list[int], ignorar: bool, obs: str = "") -> int:
+    inicializar()
+    dados = {"ignorado": bool(ignorar), "ajustado_em": _agora()}
+    if ignorar:
+        dados["ajuste_obs"] = obs or None
+    resp = supabase.table(tabela).update(dados).in_("id", list(ids)).execute()
+    return len(resp.data or [])
+
+
+def desfazer_ajustes(tabela: str, ids: list[int]) -> int:
+    inicializar()
+    dados = {c: None for c in COLS_AJUSTE}
+    dados["ignorado"] = False
+    resp = supabase.table(tabela).update(dados).in_("id", list(ids)).execute()
+    return len(resp.data or [])
+
+
+def inserir_lancamento_manual(tabela: str, *, loja: str, data: str, valor: float, obs: str,
+                              hora: str = "12:00:00", serial: str = "", nome_cofre: str = "") -> None:
+    """Lançamento digitado na tela (arquivo_origem "manual"), para o que não veio na importação."""
+    inicializar()
+    agora = _agora()
+    marca = datetime.now().strftime("%Y%m%d%H%M%S%f")
+    base = {"arquivo_origem": "manual", "importado_em": agora}
+    if ajustes_disponiveis(tabela):
+        base.update({"ajuste_obs": obs or None, "ajustado_em": agora})
+    if tabela == "depositos_brinks":
+        linha = {"data_deposito": data, "data_inclusao": f"{data} {hora}", "nr_serial": serial or "MANUAL",
+                 "loja": str(loja), "valor": float(valor), "depositante": "lançamento manual",
+                 "identificador": f"MANUAL-{marca}"}
+    elif tabela == "depositos_prossegur":
+        linha = {"data_deposito": data, "data_hora": f"{data} {hora}", "nome_cofre": nome_cofre or "MANUAL",
+                 "loja": str(loja), "valor": float(valor), "tipo": "MANUAL", "depositante": "lançamento manual"}
+    else:
+        linha = {"data": data, "loja": str(loja), "historico": f"LANÇAMENTO MANUAL - LOJA.{loja}",
+                 "debito": float(valor), "sequencia": "", "lote": "MANUAL", "voucher": marca}
+    supabase.table(tabela).insert({**base, **linha}).execute()
+
+
+# ──────────────────────────────────────────────────────────────────────────── #
 #  Depósitos Brinks                                                             #
 # ──────────────────────────────────────────────────────────────────────────── #
 
@@ -212,8 +361,9 @@ def get_resumo_depositos_brinks(
     loja:        str | None = None,
 ) -> list[dict]:
     inicializar()
-    rows = _buscar("depositos_brinks", "data_deposito, loja, nr_serial, valor",
-                   "data_deposito", data_inicio, data_fim, loja)
+    rows = _buscar("depositos_brinks", _cols("depositos_brinks", "data_deposito, loja, nr_serial, valor"),
+                   "data_deposito", data_inicio, data_fim, None)
+    rows = _efetivos("depositos_brinks", rows, loja)
     res = _agrupar(rows, ["data_deposito", "loja", "nr_serial"], "valor")
     res = [{"data_corte": r["data_deposito"], "loja": r["loja"],
             "nr_serial": r["nr_serial"], "total": r["total"], "qtd": r["qtd"]}
@@ -225,8 +375,9 @@ def get_resumo_depositos_brinks(
 def get_inclusoes_brinks() -> list[dict]:
     """Data do depósito × data de inclusão no cofre de cada lançamento (o banco credita pela inclusão)."""
     inicializar()
-    return _buscar("depositos_brinks", "data_deposito, data_inclusao, loja, valor", "data_deposito",
-                   None, None, None)
+    rows = _buscar("depositos_brinks", _cols("depositos_brinks", "data_deposito, data_inclusao, loja, valor"),
+                   "data_deposito", None, None, None)
+    return _efetivos("depositos_brinks", rows)
 
 
 def get_lancamentos_dia_brinks(data_deposito: str, nr_serial: str) -> list[dict]:
@@ -289,7 +440,8 @@ def get_creditos_brinks(
     inicializar()
     cols = ("data, loja, debito, historico, sequencia, lote, voucher, doc_nro, "
             "centro_custo, conta_partida, arquivo_origem")
-    rows = _buscar("creditos_brinks", cols, "data", data_inicio, data_fim, loja)
+    rows = _buscar("creditos_brinks", _cols("creditos_brinks", cols), "data", data_inicio, data_fim, None)
+    rows = _efetivos("creditos_brinks", rows, loja)
     rows.sort(key=lambda r: (r["data"], _int(r["loja"])))
     return rows
 
@@ -315,8 +467,9 @@ def get_resumo_depositos_prossegur(
 ) -> list[dict]:
     """Agrupa por (data_deposito, loja) — 1 linha por loja/dia com soma."""
     inicializar()
-    rows = _buscar("depositos_prossegur", "data_deposito, loja, valor",
-                   "data_deposito", data_inicio, data_fim, loja)
+    rows = _buscar("depositos_prossegur", _cols("depositos_prossegur", "data_deposito, data_hora, loja, valor"),
+                   "data_deposito", data_inicio, data_fim, None)
+    rows = _efetivos("depositos_prossegur", rows, loja)
     res = _agrupar(rows, ["data_deposito", "loja"], "valor")
     res = [{"data_corte": r["data_deposito"], "loja": r["loja"],
             "total": r["total"], "qtd": r["qtd"]} for r in res]
@@ -335,8 +488,9 @@ def get_resumo_depositos_prossegur_com_hora(
     são contabilizados no dia seguinte para comparação com créditos).
     """
     inicializar()
-    rows = _buscar("depositos_prossegur", "data_deposito, data_hora, loja, valor",
-                   "data_deposito", data_inicio, data_fim, loja)
+    rows = _buscar("depositos_prossegur", _cols("depositos_prossegur", "data_deposito, data_hora, loja, valor"),
+                   "data_deposito", data_inicio, data_fim, None)
+    rows = _efetivos("depositos_prossegur", rows, loja)
     rows.sort(key=lambda r: (r["data_hora"], _int(r["loja"])))
     return rows
 
@@ -391,8 +545,9 @@ def get_creditos_prossegur(
 ) -> list[dict]:
     """Agrupa por (data, loja) somando o débito — 1 linha por loja/dia."""
     inicializar()
-    rows = _buscar("creditos_prossegur", "data, loja, debito", "data",
-                   data_inicio, data_fim, loja)
+    rows = _buscar("creditos_prossegur", _cols("creditos_prossegur", "data, loja, debito"), "data",
+                   data_inicio, data_fim, None)
+    rows = _efetivos("creditos_prossegur", rows, loja)
     res = _agrupar(rows, ["data", "loja"], "debito")
     res = [{"data": r["data"], "loja": r["loja"],
             "debito": r["total"], "qtd": r["qtd"]} for r in res]
