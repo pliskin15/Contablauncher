@@ -1,7 +1,7 @@
 {
-  "version": "7.13",
-  "released_at": "2026-12-10 12:56:23",
-  "base_url": "https://raw.githubusercontent.com/pliskin15/Contablauncher/c45a1276797cf4dbf5e3ac493823582949626696/updates/latest",
+  "version": "7.14",
+  "released_at": "2026-12-10 13:58:02",
+  "base_url": "https://raw.githubusercontent.com/pliskin15/Contablauncher/f7edc0763180fa26bfcc47e927bd8f1b39a4067e/updates/latest",
   "files": {
     "_internal/_asyncio.pyd": {
       "sha256": "f9594a2a4f45570dbfdf1f3471194ae7b27dc117c54b9af6bc22df9c93830f8b",
@@ -10292,8 +10292,8 @@
       "size": 10993
     },
     "modulos/contabilidade/core/database.py": {
-      "sha256": "07f7e6f88eb138cf61b7ee4aa18301d432ce4e558bad7596afef36479ff9c01a",
-      "size": 18133
+      "sha256": "a310c05a1b5871d9ece735ad092d0b15b64cc4027dabf1c3a6e69783b886e02a",
+      "size": 25970
     },
     "modulos/contabilidade/core/database_local.py": {
       "sha256": "cbd4252159fad8692723728622ce17eb5f77322b85e1ea9c13ab3931382e7144",
@@ -10584,8 +10584,8 @@
       "size": 26861
     },
     "modulos/contabilidade/ui_qt/cofre.py": {
-      "sha256": "6a5041bb1db4379d3ced0dfec6ff1fc432b6f6ae341240da9a3fdd4c1c8acefe",
-      "size": 39142
+      "sha256": "cd6a318b3d9a70306e9a0efe879471c25356f677e6ec998f72f7728f651ecf74",
+      "size": 64309
     },
     "modulos/contabilidade/ui_qt/comum.py": {
       "sha256": "53991d9c2913abefdc1d4deb16ad50e99fad57defe47d2521e4e4aadb883a63f",
@@ -10680,7 +10680,7 @@
       "size": 29092250
     },
     "versao.txt": {
-      "sha256": "530b55ee28605054322470ccf2b4c3db1e1d586be46a6f6155dd064643e65ae9",
+      "sha256": "8636bf10684e4ec8801fdd089e9d922f400e0723c33f72b0a6dd677f376fb99d",
       "size": 5
     }
   }
