@@ -764,7 +764,8 @@ class PainelDepositos(PainelTabela):
 class PainelCreditos(PainelTabela):
     TITULO = "Créditos"
     COLUNAS = [("data", "Data"), ("loja", "Loja"), ("debito", "Débito")]
-    RODAPE = 'Razão Modelo I: só os lançamentos "NOSSO DEPOSITO - LOJA.XX".'
+    RODAPE = ('Razão Contábil (modelo novo ou Modelo I): só os lançamentos "NOSSO DEPOSITO - LOJA.XX". '
+              'Loja/dia que já tem crédito no banco é ignorado na importação.')
 
     def _buscar(self) -> list[dict]:
         from core import database as db

@@ -251,12 +251,34 @@ def get_lancamentos_dia_brinks(data_deposito: str, nr_serial: str) -> list[dict]
 #  Créditos Brinks                                                              #
 # ──────────────────────────────────────────────────────────────────────────── #
 
+def _sem_lojas_dias_ja_importados(tabela: str, registros: list[dict]) -> list[dict]:
+    """Tira os registros de (data, loja) que já têm crédito na tabela.
+
+    O Razão novo (set/2026) não tem a mesma sequência/lote/voucher do Modelo I antigo, então a chave de
+    duplicata não pega o mesmo crédito importado pelos dois modelos; sem isso o mês seria somado duas vezes.
+    Consequência: corrigir um dia já importado exige apagar os créditos dele antes de reimportar."""
+    datas = sorted({r["data"] for r in registros})
+    existentes: set[tuple[str, str]] = set()
+    for i in range(0, len(datas), 50):
+        offset = 0
+        while True:
+            pagina = (supabase.table(tabela).select("data, loja").in_("data", datas[i:i + 50])
+                      .order("id").range(offset, offset + _PAGINA - 1).execute().data or [])
+            existentes.update((p["data"], str(p["loja"])) for p in pagina)
+            if len(pagina) < _PAGINA:
+                break
+            offset += _PAGINA
+    return [r for r in registros if (r["data"], str(r["loja"])) not in existentes]
+
+
 def insert_creditos_brinks(registros: list[dict]) -> tuple[int, int]:
     inicializar()
     agora = _agora()
     for r in registros:
         r["importado_em"] = agora
-    return _upsert_ignorar("creditos_brinks", COLS_CRED, CONFLITO_CRED, registros)
+    novos = _sem_lojas_dias_ja_importados("creditos_brinks", registros)
+    inseridos, ignorados = _upsert_ignorar("creditos_brinks", COLS_CRED, CONFLITO_CRED, novos)
+    return inseridos, ignorados + len(registros) - len(novos)
 
 
 def get_creditos_brinks(
@@ -357,7 +379,9 @@ def insert_creditos_prossegur(registros: list[dict]) -> tuple[int, int]:
     agora = _agora()
     for r in registros:
         r["importado_em"] = agora
-    return _upsert_ignorar("creditos_prossegur", COLS_CRED, CONFLITO_CRED, registros)
+    novos = _sem_lojas_dias_ja_importados("creditos_prossegur", registros)
+    inseridos, ignorados = _upsert_ignorar("creditos_prossegur", COLS_CRED, CONFLITO_CRED, novos)
+    return inseridos, ignorados + len(registros) - len(novos)
 
 
 def get_creditos_prossegur(

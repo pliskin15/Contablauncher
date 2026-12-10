@@ -89,9 +89,80 @@ def extrair_loja(historico: str) -> str | None:
     return None
 
 
+_COLS_RAZAO_NOVO = {"Data Lancamento", "Historico", "Debito"}
+
+
+def _eh_razao_novo(path: str) -> bool:
+    """Razão Contábil novo (a partir de set/2026): cabeçalho na linha 1 com "Data Lancamento"."""
+    topo = pd.read_excel(path, header=None, nrows=1, dtype=str)
+    return _COLS_RAZAO_NOVO <= {str(c).strip() for c in topo.iloc[0].tolist()} if len(topo) else False
+
+
+def _data_br(v) -> str | None:
+    if isinstance(v, datetime) or hasattr(v, "strftime"):
+        return v.strftime("%d/%m/%Y")
+    m = re.match(r"\s*(\d{2}/\d{2}/\d{4})", str(v))
+    return m.group(1) if m else None
+
+
+def _ler_creditos_razao_novo(path: str) -> list[dict]:
+    """Razão Contábil novo: 1 aba, cabeçalho na linha 1, blocos "Filial: NN" / "Codigo da Conta: ...".
+
+    Brinks: a partir de out/2026 a filial 01 tem os depósitos duas vezes — no lote "BRINKS" (data do crédito
+    no banco, loja como o banco informa; é o que bate com a conciliação manual de set/2026) e de novo num lote
+    "AAAAMM" no formato antigo "LOJA.XX", com dias juntados (06/10 lançado em 08/10), lançamentos repetidos e
+    lojas trocadas (ex.: "LOJA.44"). Por isso, em cada filial e mês em que existe o lote "BRINKS", só ele conta.
+    As demais filiais (02, 04, 05, 06) e a Prosegur não têm lote "BRINKS" e entram inteiras."""
+    df = pd.read_excel(path, header=0)
+    df.columns = [str(c).strip() for c in df.columns]
+    falta = _COLS_RAZAO_NOVO - set(df.columns)
+    if falta:
+        raise ColunasFaltando(f"Faltando: {', '.join(sorted(falta))}\n\nColunas detectadas:\n{', '.join(df.columns)}")
+
+    def txt(row, col):
+        v = row.get(col, "")
+        if v is None or (isinstance(v, float) and pd.isna(v)):
+            return ""
+        if isinstance(v, float) and v.is_integer():   # célula numérica: 261001.0 → "261001"
+            v = int(v)
+        return str(v).strip()
+
+    filial, linhas = "", []
+    for _, row in df.iterrows():
+        bruto = row["Data Lancamento"]
+        if isinstance(bruto, str) and bruto.strip().startswith("Filial:"):
+            filial = bruto.split(":", 1)[1].split("(")[0].strip()
+            continue
+        data = _data_br(bruto)
+        loja = extrair_loja(row["Historico"])
+        if not data or not loja:
+            continue
+        debito = pd.to_numeric(row["Debito"], errors="coerce")
+        linhas.append({
+            "data":           data,
+            "loja":           loja,
+            "historico":      txt(row, "Historico"),
+            "debito":         0.0 if pd.isna(debito) else float(debito),
+            "sequencia":      txt(row, "Linha"),
+            "lote":           txt(row, "Lote"),
+            "voucher":        txt(row, "Documento"),
+            "doc_nro":        txt(row, "Filial Origem"),
+            "centro_custo":   filial,
+            "conta_partida":  txt(row, "Contra Partida Masc"),
+            "arquivo_origem": os.path.basename(path),
+        })
+
+    com_lote_brinks = {(r["centro_custo"], r["data"][3:]) for r in linhas if r["lote"].upper() == "BRINKS"}
+    return [r for r in linhas
+            if (r["centro_custo"], r["data"][3:]) not in com_lote_brinks or r["lote"].upper() == "BRINKS"]
+
+
 def ler_creditos(path: str) -> list[dict]:
-    """Registros para o banco; [] se nenhuma linha "NOSSO DEPOSITO - LOJA.XX". ColunasFaltando se faltar coluna."""
-    # A planilha tem cabeçalho nas primeiras linhas de metadata;
+    """Registros para o banco; [] se nenhuma linha "NOSSO DEPOSITO - LOJA.XX". ColunasFaltando se faltar coluna.
+    Aceita o Razão Contábil novo (cabeçalho "Data Lancamento" na linha 1) e o Razão Modelo I antigo."""
+    if _eh_razao_novo(path):
+        return _ler_creditos_razao_novo(path)
+    # Modelo I antigo: cabeçalho nas primeiras linhas de metadata;
     # a linha 4 (índice 3) contém os nomes das colunas reais.
     df = pd.read_excel(path, header=3, dtype=str)
     df.columns = [str(c).strip() for c in df.columns]
