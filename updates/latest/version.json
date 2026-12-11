@@ -1,7 +1,7 @@
 {
-  "version": "7.17",
-  "released_at": "2026-12-11 14:02:38",
-  "base_url": "https://raw.githubusercontent.com/pliskin15/Contablauncher/8c6ee868199b09de1d58325f2b3065c3f26ab7db/updates/latest",
+  "version": "7.18",
+  "released_at": "2026-12-11 15:43:17",
+  "base_url": "https://raw.githubusercontent.com/pliskin15/Contablauncher/421bceb31bfadb6091c6787e9ce7762c70f25548/updates/latest",
   "files": {
     "_internal/_asyncio.pyd": {
       "sha256": "f9594a2a4f45570dbfdf1f3471194ae7b27dc117c54b9af6bc22df9c93830f8b",
@@ -10072,8 +10072,8 @@
       "size": 18295
     },
     "modulos/caixa/ui/fechamento_web.py": {
-      "sha256": "5d822576e9fbb66bf21ea8b2dd8a68e3edc534ad6ef1e65fd9240ea81436b101",
-      "size": 46796
+      "sha256": "91d14f2580b114ec5f11685f4f981c8745f50db1cc2ff7cfcd791b3b4bb077b8",
+      "size": 47811
     },
     "modulos/caixa/ui/indicadores_prazo.py": {
       "sha256": "f4e055dd3a58f08f6e65eb20447eb80c2de7c753763245741bb26912fd1f2fc0",
@@ -10684,7 +10684,7 @@
       "size": 29092250
     },
     "versao.txt": {
-      "sha256": "ec3984c1b8be860770ed4190422bbbd826ba401dd2285332d036f2896d42121e",
+      "sha256": "5049d0a7d65e6e501c0e539e165f002404806bd8fad1170204985d0f328aeb1d",
       "size": 5
     }
   }
