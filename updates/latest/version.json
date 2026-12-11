@@ -1,7 +1,7 @@
 {
-  "version": "7.16",
-  "released_at": "2026-12-11 13:37:17",
-  "base_url": "https://raw.githubusercontent.com/pliskin15/Contablauncher/e2183c1855fceeee138d0fa49b05fba6f908ef84/updates/latest",
+  "version": "7.17",
+  "released_at": "2026-12-11 14:02:38",
+  "base_url": "https://raw.githubusercontent.com/pliskin15/Contablauncher/8c6ee868199b09de1d58325f2b3065c3f26ab7db/updates/latest",
   "files": {
     "_internal/_asyncio.pyd": {
       "sha256": "f9594a2a4f45570dbfdf1f3471194ae7b27dc117c54b9af6bc22df9c93830f8b",
@@ -9964,8 +9964,8 @@
       "size": 506
     },
     "modulos/caixa/core/controle_logic.py": {
-      "sha256": "cebecd255f8029b6f0cb1d628a58b0fa9e99e2e055b0b4d97e383013895bfb9f",
-      "size": 22579
+      "sha256": "65f28de8f0b5d8c7f2337bc07121905ef92c88785b980eaac3e0e720e3fb0903",
+      "size": 23466
     },
     "modulos/caixa/core/exportacao.py": {
       "sha256": "2958431fcadbd77ca5c0a7b3cb7d0a22bcc9f6ca08fb3303f32a7db10320751f",
@@ -10064,8 +10064,8 @@
       "size": 489
     },
     "modulos/caixa/ui/controle_lojas.py": {
-      "sha256": "708cc7a430ee73ddd6b71c8cec208e41d026d9bdbc69e700f0cfb17b7be26e3d",
-      "size": 43610
+      "sha256": "3d5355490b6f6b95c5da4620222efbf6737b6034cfb2791dd25e4f4116fe1833",
+      "size": 45275
     },
     "modulos/caixa/ui/controle_termos.py": {
       "sha256": "e236f83151e3a497c21f97eab843452d3aafbf0eac744ca7b095562a655621a2",
@@ -10684,7 +10684,7 @@
       "size": 29092250
     },
     "versao.txt": {
-      "sha256": "a9cba992008bcc2ea88591a4353801760fee027f78a20ac769d1ba8a0a3c5336",
+      "sha256": "ec3984c1b8be860770ed4190422bbbd826ba401dd2285332d036f2896d42121e",
       "size": 5
     }
   }
