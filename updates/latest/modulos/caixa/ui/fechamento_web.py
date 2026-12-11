@@ -23,7 +23,7 @@ from typing import Callable
 from PyQt6.QtCore import Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QColor, QCursor
 from PyQt6.QtWidgets import (
-    QApplication, QFrame, QGridLayout, QHBoxLayout, QHeaderView, QInputDialog, QLabel, QLineEdit, QMessageBox,
+    QApplication, QCheckBox, QFrame, QGridLayout, QHBoxLayout, QHeaderView, QInputDialog, QLabel, QLineEdit, QMessageBox,
     QPushButton,
     QScrollArea, QStackedWidget, QTableWidget, QTableWidgetItem, QTextEdit, QVBoxLayout, QWidget,
 )
@@ -364,12 +364,18 @@ class TelaDiaFechamento(QWidget, _ComTarefas):
                    "(aí a loja só pode anexar o termo).")
         l.addWidget(_rotulo(txt, 9, C["TEXTO_SEC"], quebra=True))
 
-        if d["faltas"]:
+        # formas com falta no cálculo + (reconferência) formas que o auditor cobrou por conta própria
+        encontradas = d.get("encontradas_pelo_auditor") or {}
+        linhas = dict(d["faltas"])
+        if not analise:
+            linhas.update({k: None for k in encontradas if k not in linhas})
+        if linhas:
             grade = QGridLayout()
             grade.setHorizontalSpacing(12)
-            for i, (forma, falta) in enumerate(d["faltas"].items()):
+            for i, (forma, falta) in enumerate(linhas.items()):
                 grade.addWidget(_rotulo(forma, negrito=True), i, 0)
-                grade.addWidget(_rotulo(f"falta {fw.brl(falta)}", 9, C["NEGATIVO"]), i, 1)
+                grade.addWidget(_rotulo(f"falta {fw.brl(falta)}" if falta is not None
+                                        else "encontrada na conferência", 9, C["NEGATIVO"]), i, 1)
                 campo = QLineEdit(_valor_br(d["valores_iniciais"].get(forma, "0")))
                 campo.setFixedWidth(120)
                 campo.setPlaceholderText("0,00")
@@ -387,8 +393,41 @@ class TelaDiaFechamento(QWidget, _ComTarefas):
                     grade.addWidget(_rotulo(txt, 8.5, C["TEXTO_SEC"]), i, 4)
             grade.setColumnStretch(5, 1)
             l.addLayout(grade)
+        elif not analise:
+            l.addWidget(_rotulo("Nenhuma falta na análise de remessas.", 9, C["TEXTO_SEC"]))
         else:
-            l.addWidget(_rotulo("Nenhuma falta na análise de remessas: não há termo para cobrar.", 9, C["TEXTO_SEC"]))
+            l.addWidget(_rotulo("Nenhuma falta na análise de remessas (diferenças dentro de R$ 1,50).", 9, C["TEXTO_SEC"]))
+
+        extras = [x for x in (d.get("formas_cobraveis") or []) if x not in d["faltas"]] if analise else []
+        if extras:
+            marcar = QCheckBox("Encontrei falta na conferência (forma sem falta no cálculo)")
+            l.addWidget(marcar)
+            painel = QWidget()
+            pl = QVBoxLayout(painel)
+            pl.setContentsMargins(18, 0, 0, 0)
+            pl.addWidget(_rotulo("Informe a forma e o valor da falta que você encontrou. Explique no parecer o que "
+                                 "conferiu (pelo menos 20 caracteres).", 8.5, C["TEXTO_SEC"], quebra=True))
+            g2 = QGridLayout()
+            g2.setHorizontalSpacing(12)
+            for i, forma in enumerate(extras):
+                g2.addWidget(_rotulo(forma, negrito=True), i, 0)
+                campo = QLineEdit("")
+                campo.setFixedWidth(120)
+                campo.setPlaceholderText("0,00")
+                self._campos[forma] = campo
+                g2.addWidget(_rotulo("cobrar termo de R$"), i, 1)
+                g2.addWidget(campo, i, 2)
+            g2.setColumnStretch(3, 1)
+            pl.addLayout(g2)
+            painel.setVisible(False)
+
+            def alternar(on, campos=[self._campos[x] for x in extras]):
+                painel.setVisible(on)
+                if not on:
+                    for c in campos:
+                        c.clear()
+            marcar.toggled.connect(alternar)
+            l.addWidget(painel)
 
         docs_falta = d.get("docs_falta_conferir") or []
         docs_rec = d.get("docs_recusados") or []
