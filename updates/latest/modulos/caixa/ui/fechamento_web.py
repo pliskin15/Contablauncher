@@ -485,6 +485,9 @@ class TelaDiaFechamento(QWidget, _ComTarefas):
         cofre = doc.get("cofre") or {}
         if doc.get("confere_valor"):
             memo, enviado = self._valores(doc, "esperado"), self._valores(doc, "anexado")
+            if doc["tipo"] == "cofre":       # valor do recibo (loja) + o que o módulo Cofre registrou
+                enviado += (f"\nMódulo Cofre: {fw.brl(cofre['depositado'])}" if cofre.get("depositado") is not None
+                            else "\nMódulo Cofre: ainda sem depósito")
         elif doc["tipo"] == "cofre":
             memo = f"Remessa {fw.brl((doc.get('esperado') or ['0'])[0])}"
             enviado = (f"Cofre: {fw.brl(cofre['depositado'])} depositado" if cofre.get("depositado") is not None
