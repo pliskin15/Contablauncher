@@ -143,6 +143,12 @@ def controle_termos(lojas: list[str], ano: int, mes: int, regional: str = "", au
                                             "regional": regional, "auditor": auditor, "limite": limite}).json()
 
 
+def indicadores(lojas: list[str], meses: list[str], regional: str = "", auditor: str = "") -> dict:
+    """Indicadores de prazo / gargalos (a web calcula: Plataforma-Web/app/indicadores.py)."""
+    return _pedir("GET", "/indicadores", params={"lojas": ",".join(lojas), "meses": ",".join(meses),
+                                                 "regional": regional, "auditor": auditor}).json()
+
+
 def notificacoes(lojas: list[str]) -> list[dict]:
     if not lojas:
         return []

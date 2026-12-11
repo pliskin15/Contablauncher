@@ -91,6 +91,9 @@ def montar_janela(usuario: dict) -> MainWindow:
         if chave == "controle_termos":
             from ui.controle_termos import ControleTermosWidget
             return ControleTermosWidget(usuario)
+        if chave == "indicadores_prazo":
+            from ui.indicadores_prazo import IndicadoresPrazoWidget
+            return IndicadoresPrazoWidget(usuario)
         if chave == "analise":
             from ui.analise import AnaliseWidget
             return AnaliseWidget(usuario)
