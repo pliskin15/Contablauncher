@@ -1,7 +1,7 @@
 {
-  "version": "7.14",
-  "released_at": "2026-12-10 13:58:02",
-  "base_url": "https://raw.githubusercontent.com/pliskin15/Contablauncher/f7edc0763180fa26bfcc47e927bd8f1b39a4067e/updates/latest",
+  "version": "7.15",
+  "released_at": "2026-12-11 13:06:40",
+  "base_url": "https://raw.githubusercontent.com/pliskin15/Contablauncher/c8f3a63634738859e51d4e8cdcf35dd1df27e49a/updates/latest",
   "files": {
     "_internal/_asyncio.pyd": {
       "sha256": "f9594a2a4f45570dbfdf1f3471194ae7b27dc117c54b9af6bc22df9c93830f8b",
@@ -9976,8 +9976,8 @@
       "size": 7131
     },
     "modulos/caixa/core/fechamento_web.py": {
-      "sha256": "a109d5b2f55ab7c093c7303bff9c7db15ed38c885e6dd67f893e8c80ccaf3246",
-      "size": 11644
+      "sha256": "612f3bbb0f6fb507af78bca04fd966411d2e0013b0784fc1b47a3e5e49363dc5",
+      "size": 12046
     },
     "modulos/caixa/core/goodcard.py": {
       "sha256": "fab366669426b02bf0778edeb8cb5ee01406a5a927df97cd56f27206437c6658",
@@ -10012,8 +10012,8 @@
       "size": 477
     },
     "modulos/caixa/main.py": {
-      "sha256": "20fb18611464a47d07a4b673105cc676c8b7118fd773be0b7c3e1605cb7cc7f4",
-      "size": 5828
+      "sha256": "a5fdde9fc3bf66be8bd6a714cd09ccb105bbe4c22258bdbed97e82e09665babe",
+      "size": 6146
     },
     "modulos/caixa/supabase_config.py": {
       "sha256": "02fa6f32507e6b91ae2e9f710c6f0f29604dadc2d5f88c618e2a7b8c8a3640cf",
@@ -10075,6 +10075,10 @@
       "sha256": "233dd2dd8a2d0c3f8b2edcab38904c4a21909cebd9e933352e5e36a0985af36b",
       "size": 45545
     },
+    "modulos/caixa/ui/indicadores_prazo.py": {
+      "sha256": "f4e055dd3a58f08f6e65eb20447eb80c2de7c753763245741bb26912fd1f2fc0",
+      "size": 11638
+    },
     "modulos/caixa/ui/livro_fiscal.py": {
       "sha256": "1f457a6898cab88a1d98e4cc8c8a93df81a3ad69c2e7903c386b79ad2edf78c9",
       "size": 8305
@@ -10112,8 +10116,8 @@
       "size": 5226
     },
     "modulos/caixa/ui/menu.py": {
-      "sha256": "dd09e84fb0ee1d74a394b8c966db9accfef157663c8c7d3b7be7ea3083bb8d4c",
-      "size": 15993
+      "sha256": "c72fd49bec40000057b6105c86eac735086a8e2750e3b90e1d669308657c4e1e",
+      "size": 16472
     },
     "modulos/caixa/ui/pastas.py": {
       "sha256": "f9b65a5b7eb7c07d725d26b2827ba521ca5b284506afc6f371035d2fc5a3412f",
@@ -10680,7 +10684,7 @@
       "size": 29092250
     },
     "versao.txt": {
-      "sha256": "8636bf10684e4ec8801fdd089e9d922f400e0723c33f72b0a6dd677f376fb99d",
+      "sha256": "7d2f306d195c062f0f31e1eb99d9ad109f14798e2ea28e841d35f78eaa5aa873",
       "size": 5
     }
   }
