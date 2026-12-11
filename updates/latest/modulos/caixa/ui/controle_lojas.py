@@ -17,6 +17,7 @@ from PyQt6.QtWidgets import (
 )
 from config import CORES_STATUS, MESES_PTBR, STATUS_OPCOES
 from core.controle_logic import (
+    eh_perfil_teste, faixa_do_teste, sem_teste,
     agrupar_por_regional, carregar_analise_vales, loja_abre_domingo,
     carregar_lojas, carregar_perfis,
     salvar_perfis, limpar_todos_os_perfis, excluir_perfil,
@@ -73,7 +74,7 @@ class CarregarDadosWorker(QThread):
     erro      = pyqtSignal(str)
     def __init__(self, usuario): super().__init__(); self._u = usuario
     def run(self):
-        try: self.concluido.emit(carregar_lojas(), carregar_perfis(self._u), carregar_analise_vales())
+        try: self.concluido.emit(carregar_lojas(), carregar_perfis(self._u, incluir_teste=True), carregar_analise_vales())
         except Exception as e:
             log.exception("Erro em %s", __name__)
             self.erro.emit(str(e))
@@ -171,7 +172,9 @@ class PlanilhaPerfil(QWidget):
         self._perfil  = perfil
         self._lojas   = lojas
         self._usuario = usuario
-        self._perfis  = perfis
+        self._teste   = eh_perfil_teste(perfil)
+        # perfil real nunca disputa loja/vigência com o perfil "teste" (e vice-versa)
+        self._perfis  = [perfil] if self._teste else sem_teste(perfis)
         self._celulas: dict[tuple, CelulaStatus] = {}
         self._build()
 
@@ -268,6 +271,8 @@ class PlanilhaPerfil(QWidget):
                 fim_v = min(n_dias, int(v.get("fim", n_dias)))
             except (TypeError, ValueError):
                 ini_v, fim_v = 1, n_dias
+            if self._teste:   # no teste, as lojas só contam no período de teste
+                ini_v, fim_v = faixa_do_teste(ano, mes_num, n_dias) or (n_dias + 1, n_dias)
             self._faixas[normalizar_loja_valor(nome)] = (ini_v, fim_v)
 
             row_lay = QHBoxLayout(); row_lay.setSpacing(1)
@@ -381,6 +386,11 @@ class PlanilhaPerfil(QWidget):
 
         btn_row.addStretch()
         status_lay.addLayout(btn_row)
+
+        if self._teste:   # perfil de teste: só a relação web × Prisma, sem o controle de entrega do auditor
+            self._abas.setTabText(1, "Fechamento das lojas (ambiente de teste)")
+            self._abas.setCurrentWidget(self._aba_fechamento)   # faixas já prontas: monta a grade web
+            self._abas.setTabVisible(0, False)
 
     # ── Slots ────────────────────────────────────────────────────────────────
 
@@ -647,6 +657,7 @@ class PainelPerfis(QWidget):
                 rw=QWidget(); rw.setStyleSheet(f"background:{C['SURFACE']};border:1px solid {C['BORDA']};border-radius:5px;")
                 rl=QHBoxLayout(rw); rl.setContentsMargins(10,6,10,6); rl.setSpacing(8)
                 rotulo=f"{p.get('nome','Sem Nome')}  ({p.get('mes','')})"
+                if eh_perfil_teste(p): rotulo+="  ·  ambiente de teste (fora das contas)"
                 ba=QPushButton(rotulo); ba.setFlat(True)
                 ba.setStyleSheet(f"color:{C['TEXTO']};font-size:10pt;text-align:left;background:transparent;border:none;")
                 ba.clicked.connect(lambda _,pf=p: self.abrir_planilha.emit(pf)); rl.addWidget(ba,1)

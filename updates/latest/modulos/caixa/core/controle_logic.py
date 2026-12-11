@@ -9,7 +9,7 @@ from __future__ import annotations
 import calendar
 import copy
 from collections import defaultdict
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
 from config import (
     LOJAS_ABREM_DOMINGO,
@@ -75,8 +75,32 @@ def loja_abre_domingo(nome_loja: str, data=None) -> bool:
 # PERFIS
 # ─────────────────────────────────────────────────────────────────────────────
 
-def carregar_perfis(usuario: dict) -> list[dict]:
-    """Admin vê todos os perfis; auditor/gestor vê apenas os seus."""
+# ── perfil de TESTE (interação web × Prisma) ─────────────────────────────────
+# Um perfil chamado "teste" é só para testar a ligação com a Plataforma Web: só o admin vê, não entra em
+# nenhuma conta (Análise, Análise Gestão, Mapa, resumo, troca de auditor…) nem disputa loja com os perfis
+# reais. Nele as lojas contam só de TESTE_INICIO a TESTE_FIM e só existe a aba do fechamento web.
+PERFIL_TESTE = "teste"
+TESTE_INICIO = date(2026, 12, 10)
+TESTE_FIM = date(2026, 12, 18)
+
+
+def eh_perfil_teste(perfil: dict | None) -> bool:
+    return str((perfil or {}).get("nome") or "").strip().lower() == PERFIL_TESTE
+
+
+def sem_teste(perfis: list[dict] | None) -> list[dict]:
+    return [p for p in (perfis or []) if not eh_perfil_teste(p)]
+
+
+def faixa_do_teste(ano: int, mes: int, n_dias: int) -> tuple[int, int] | None:
+    """Dias do mês dentro do período de teste (ini, fim), ou None se o mês não tem dia de teste."""
+    ini, fim = max(TESTE_INICIO, date(ano, mes, 1)), min(TESTE_FIM, date(ano, mes, n_dias))
+    return (ini.day, fim.day) if ini <= fim else None
+
+
+def carregar_perfis(usuario: dict, incluir_teste: bool = False) -> list[dict]:
+    """Admin vê todos os perfis; auditor/gestor vê apenas os seus.
+    O perfil "teste" só vem para o admin e só quando `incluir_teste` (Controle de Lojas)."""
     try:
         role     = (usuario or {}).get("role", "")
         username = (usuario or {}).get("username", "")
@@ -85,7 +109,8 @@ def carregar_perfis(usuario: dict) -> list[dict]:
             q = q.eq("usuario_dono", username)
         res  = q.order("created_at", desc=True).execute()
         dados = res.data or []
-        return [row["doc"] for row in dados]
+        docs = [row["doc"] for row in dados]
+        return docs if (incluir_teste and role == "admin") else sem_teste(docs)
     except Exception as e:
         log.exception("Erro em %s", __name__)
         log.warning(f"[controle_logic] carregar_perfis: {e}", exc_info=True)
@@ -103,7 +128,7 @@ def carregar_perfis_todos() -> list[dict]:
             doc = dict(row.get("doc") or {})
             doc.setdefault("usuario_dono", row.get("usuario_dono") or "")
             out.append(doc)
-        return out
+        return sem_teste(out)            # totais da produção: o perfil "teste" nunca entra
     except Exception as e:
         log.exception("Erro em %s", __name__)
         log.warning(f"[controle_logic] carregar_perfis_todos: {e}", exc_info=True)
