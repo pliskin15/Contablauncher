@@ -86,7 +86,15 @@ def _dai(_win) -> QWidget:
 def _cte(_win) -> QWidget:
     """CT-e pela chave (cache da Distribuição DF-e) e transportadora das NF-e — regras em cte/."""
     from ui_qt.cte import TelaCte
-    return TelaCte()
+    from core import auth
+    from fiscal import xml_banco
+    return TelaCte(cache=xml_banco.cache_padrao(auth.usuario_publico().get("username", "")))
+
+
+def _nfe_impostos(_win) -> QWidget:
+    """Consulta NF-e – Impostos (vinda do ZMP-Consultas) — regras em fiscal/nfe_impostos.py e fiscal/xml_banco.py."""
+    from ui_qt.nfe_impostos import TelaNfeImpostos
+    return TelaNfeImpostos()
 
 
 def _conversor(_win) -> QWidget:
@@ -156,6 +164,7 @@ MIGRADAS: dict[str, Callable[[object], QWidget]] = {
     "Conferência Legado x Protheus": _conferencia,
     "Consulta DAI": _dai,
     "Consulta CT-e": _cte,
+    "Consulta NF-e – Impostos": _nfe_impostos,
     "Conversor NF-e": _conversor,
     "Notas Fiscais": _notas,
     "Controle de Obrigações": _obrigacoes,
@@ -217,22 +226,12 @@ def montar_janela(usuario: dict):
             return "Início"
         if rota == "perfil":
             return "Perfil"
-        if rota == "usuarios":
-            return "Usuários e funções"
         return rota.removeprefix("tela:")
 
     def salvar_perfil(u: dict) -> None:
         win.usuario = {**win.usuario, **u}
         auth.set_current_user(win.usuario)
         win.atualizar_usuario(win.usuario.get("nome", ""), win.usuario.get("role", ""), win.usuario.get("foto"))
-
-    def abrir_usuarios(ws) -> None:
-        """Usuários e funções (core/usuarios_regras.py) — só administradores."""
-        from core import usuarios_regras
-        if not usuarios_regras.eh_admin():
-            QMessageBox.warning(win, "Usuários", "Somente administradores podem gerenciar usuários.")
-            return
-        ws.mostrar("usuarios")
 
     def criar_tela(chave: str, ws):
         if chave == "menu":
@@ -243,18 +242,14 @@ def montar_janela(usuario: dict):
         if chave == "perfil":
             p = TelaPerfil(win.usuario)
             p.perfil_salvo.connect(salvar_perfil)
-            p.abrir_usuarios.connect(lambda ws=ws: abrir_usuarios(ws))
             p.sair.connect(win.close)
             return p
-        if chave == "usuarios":
-            from ui_qt.usuarios import TelaUsuarios
-            return TelaUsuarios()
         if chave.startswith("tela:"):
             fabrica = MIGRADAS.get(chave.removeprefix("tela:"))
             return fabrica(win) if fabrica else None
         return None
 
-    win.configurar(lambda: Workspace(criar_tela, titulo_de, voltar_para={"perfil": "menu", "usuarios": "perfil"}))
+    win.configurar(lambda: Workspace(criar_tela, titulo_de, voltar_para={"perfil": "menu"}))
     try:
         from core.supabase_config import supabase
         win.configurar_voltar(supabase, usuario, auth.get_current_user)
@@ -279,7 +274,7 @@ def iniciar(usuario: dict | None = None) -> None:
         usuario = exigir_login()
         if not usuario:
             return
-        usuario = auth.find_user(usuario["username"], only_active=True) or usuario
+        usuario = {**usuario, **(auth.find_user(usuario["username"], only_active=True) or {})}   # mantém o token
     auth.set_current_user(usuario)
     win = montar_janela(usuario)
     win.showMaximized()

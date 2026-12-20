@@ -1,7 +1,7 @@
 ../../Scripts/__pycache__/dumppdf.cpython-314.pyc,,
 ../../Scripts/__pycache__/pdf2txt.cpython-314.pyc,,
-../../Scripts/dumppdf.py,sha256=xqBH7y0Ey8I5IIQvs_ZSpW_Do7h9jzXpDZFbQouCmLk,14634
-../../Scripts/pdf2txt.py,sha256=Nl3l5otqjmKtQoxYyJJ5lcY4glSB-T1QdNenBrU9uPg,10092
+../../Scripts/dumppdf.py,sha256=jTItYquKxDc80ns9yWBL3lDoumN1K7woHrvg-Vrt5p0,14629
+../../Scripts/pdf2txt.py,sha256=id4pMLXCK5wety3NtNCiDZWh-XD8a-Q2r6eaauz5M_c,10087
 pdfminer/__init__.py,sha256=XuojqZ5_3pC50U67S5E4JxoAg7FL3JUu5DwE-FkIzw4,260
 pdfminer/__pycache__/__init__.cpython-314.pyc,,
 pdfminer/__pycache__/_saslprep.cpython-314.pyc,,

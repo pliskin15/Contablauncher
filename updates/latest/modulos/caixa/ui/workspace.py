@@ -24,7 +24,6 @@ ALIAS_ROTAS = {
 # "Voltar" de telas que não voltam ao menu
 VOLTAR_PARA = {
     "editar_perfil":      "perfil",
-    "gerenciar_usuarios": "perfil",
 }
 
 

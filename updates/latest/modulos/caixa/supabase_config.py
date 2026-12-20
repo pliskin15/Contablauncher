@@ -48,3 +48,8 @@ if not SUPABASE_URL or not SUPABASE_ANON_KEY:
     sys.exit(1)
 
 supabase = create_client(SUPABASE_URL, SUPABASE_ANON_KEY)
+try:                                    # recebe o token da sessão em toda chamada (controle único)
+    from plataforma import usuarios as _usuarios
+    _usuarios.registrar_cliente(supabase)
+except ImportError:                      # rodando fora da Plataforma
+    pass

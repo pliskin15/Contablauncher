@@ -64,6 +64,8 @@ TELAS: list[Tela] = [
          "", migrada=True, no_inicio=False),   # fica na Central Fiscal
     Tela("Consulta DAI", "Documentos de Importação - SEFAZ-AM (GDDI)", "Fiscal", "", migrada=True),
     Tela("Consulta CT-e", "Tomador, destinatário, valor e notas a partir da chave do CT-e", "Fiscal", "", migrada=True),
+    Tela("Consulta NF-e – Impostos", "Itens, ICMS, desonerado, TIPI, totais, duplicatas e frete pelo CT-e",
+         "Fiscal", "\ue8a5", migrada=True),
     Tela("Conversor NF-e", "Banco Geral → Modelo ICMS Unificado", "Fiscal", "", migrada=True),
     # Folha
     Tela("Folha de Pagamento x Contábil", "Compara lançamentos por conta (COD_EVENTO) com a Folha Analítica em PDF",

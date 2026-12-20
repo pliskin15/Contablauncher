@@ -109,23 +109,14 @@ class RecuperarSenhaDialog(_Dialogo):
         username, nova, rep = self._user.get().strip(), self._nova.get(), self._rep.get()
         if not username:
             return self.mostrar_erro("Informe o username.")
-        try:
-            adm = auth.authenticate(self._adm.get().strip(), self._adm_p.get())
-        except auth.LoginBloqueado as e:
-            return self.mostrar_erro(str(e))
-        except Exception as e:
-            log.exception("Falha ao autenticar administrador")
-            return self.mostrar_erro(f"Erro: {e}")
-        if not adm or auth.normalizar_role(adm.get("role")) != "admin":
-            return self.mostrar_erro("Credenciais de administrador inválidas.")
-        if not auth.find_user(username, only_active=True):
-            return self.mostrar_erro("Usuário não encontrado ou inativo.")
         if len(nova) < SENHA_MIN:
             return self.mostrar_erro(f"A nova senha deve ter pelo menos {SENHA_MIN} caracteres.")
         if nova != rep:
             return self.mostrar_erro("A confirmação não confere com a nova senha.")
-        try:
-            auth.set_password(username, nova)
+        try:          # o banco confere o administrador e troca a senha (controle único)
+            auth.redefinir_por_admin(self._adm.get().strip(), self._adm_p.get(), username, nova)
+        except (auth.LoginBloqueado, ValueError) as e:
+            return self.mostrar_erro(str(e))
         except Exception as e:
             log.exception("Falha ao alterar senha")
             return self.mostrar_erro(f"Erro ao alterar senha: {e}")

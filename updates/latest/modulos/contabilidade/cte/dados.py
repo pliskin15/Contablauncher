@@ -608,8 +608,9 @@ def extrair_dados(cte_xml: etree._Element) -> dict:
     else:
         tomador = {"nome": "", "doc": ""}
 
-    # Frete CIF/FOB não existe no CT-e: deduz pelo tomador (remetente paga = CIF).
-    frete = {"rem": "CIF", "dest": "FOB"}.get(tomador_tipo, "")
+    # Frete CIF/FOB não existe no CT-e: deduz pelo tomador (remetente paga = CIF, destinatário = FOB;
+    # expedidor, recebedor ou outro = Terceiro — mesma regra do banco de XML / Consulta NF-e).
+    frete = {"rem": "CIF", "dest": "FOB"}.get(tomador_tipo) or ("Terceiro" if tomador["nome"] or tomador["doc"] else "")
 
     notas = []
     for ch in inf.findall(f".//{{{NS}}}infNFe/{{{NS}}}chave"):

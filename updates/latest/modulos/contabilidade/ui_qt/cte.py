@@ -78,6 +78,7 @@ class TelaCte(QWidget):
         self.senhas: dict[str, str] = {}             # senhas digitadas nesta sessão
         self._tarefa: Tarefa | None = None          # sincronização / NF-e
         self._tarefa_notas: Tarefa | None = None
+        self._tarefas_extra: list[Tarefa] = []
         self._token = 0
         self._cte: dict | None = None
         self.notas_divergentes: set[int] = set()
@@ -218,9 +219,13 @@ class TelaCte(QWidget):
         self.grp_cert.blockSignals(False)
         self.tab_cert.setVisible(not recolhido)
         try:
-            self.lbl_cache.setText(f"{self.cache.total()} CT-e no cache local")
+            self.lbl_cache.setText(f"{self.cache.total()} CT-e no cache local"
+                                   + (" · banco compartilhado ligado" if self._compartilhado() else ""))
         except Exception:                            # noqa: BLE001
             self.lbl_cache.setText("")
+
+    def _compartilhado(self) -> bool:
+        return hasattr(self.cache, "enviar_pendentes")
 
     def _alternar_lista(self, aberto: bool) -> None:
         self.tab_cert.setVisible(aberto)
@@ -357,12 +362,15 @@ class TelaCte(QWidget):
             total = 0
             for cert, senha in trabalho:
                 total += dados.sincronizar(cert, senha, self.cache, progresso=self._status.emit)["novos"]
+            if hasattr(self.cache, "enviar_pendentes"):      # banco compartilhado de XML (fiscal/xml_banco.py)
+                self.cache.enviar_pendentes(progresso=self._status.emit)
             return total
 
         self.btn_atualizar.setEnabled(False)
         self.btn_atualizar.setText("Atualizando…")
         t = Tarefa(rodar, self)
-        t.pronto.connect(lambda n: self.lbl_status.setText(f"Concluído: {n} CT-e novo(s)."))
+        t.pronto.connect(lambda n: self.lbl_status.setText(
+            f"Concluído: {n} CT-e novo(s)." + (f" Atenção: {self.cache.erro}" if getattr(self.cache, "erro", "") else "")))
         t.falhou.connect(lambda m: QMessageBox.critical(self, "Atualizar CT-e", m))
         t.finished.connect(self._fim_sync)
         self._tarefa = t
@@ -394,7 +402,8 @@ class TelaCte(QWidget):
         xml = self.cache.obter(chave)
         if xml is None:
             info = dados.decodificar_chave(chave)
-            self._mensagem("CT-e não encontrado no cache.\n\n"
+            onde = "no cache deste PC nem no banco compartilhado" if self._compartilhado() else "no cache"
+            self._mensagem(f"CT-e não encontrado {onde}.\n\n"
                            f"Pela chave: CT-e nº {info['numero']}, série {info['serie']}, UF {info['uf']}, emissão "
                            f"{info['emissao_aamm']}, emitente {pf(info['cnpj_emitente'])}.\n\n"
                            "Clique em “Atualizar CT-e da SEFAZ” e busque de novo. Se continuar sem aparecer, nenhum "
@@ -407,9 +416,27 @@ class TelaCte(QWidget):
         if not caminho:
             return
         try:
-            self.mostrar_cte(dados.extrair_dados(etree.parse(caminho).getroot()))
+            raiz = etree.parse(caminho).getroot()
+            d = dados.extrair_dados(raiz)
+            self._xml_aberto, self._xml_aberto_chave = etree.tostring(raiz), d["chave"]
+            self.mostrar_cte(d)
         except Exception as e:                       # noqa: BLE001
             self._mensagem(f"Não consegui ler esse XML como CT-e: {e}", alerta=True)
+            return
+        if self._compartilhado():                    # o CT-e aberto do disco também vai para o banco
+            from fiscal import xml_banco
+            try:
+                doc = xml_banco.ler_documento(open(caminho, "rb").read())
+            except xml_banco.DocumentoRecusado as e:
+                self.lbl_status.setText(f"Não foi para o banco de XML: {e}.")
+                return
+            t = Tarefa(lambda: xml_banco.gravar([doc], self.cache.usuario, self.cache.sb), self)
+            t.pronto.connect(lambda r: self.lbl_status.setText(
+                "CT-e salvo no banco de XML." if r["salvos"] else "CT-e já estava no banco de XML."))
+            t.falhou.connect(lambda m: self.lbl_status.setText(f"Banco de XML indisponível: {m}"))
+            t.finished.connect(lambda: self._tarefas_extra.remove(t) if t in self._tarefas_extra else None)
+            self._tarefas_extra.append(t)
+            t.start()
 
     @staticmethod
     def _limpar(lay) -> None:
@@ -439,6 +466,16 @@ class TelaCte(QWidget):
         c.campo(2, 4, "Origem → Destino", f"{d['origem']}  →  {d['destino']}", span=2)
         c.campo(3, 0, "Chave de acesso", d["chave"], span=6)
         self.lay_cte.addWidget(c)
+        bp = QHBoxLayout()
+        bd = _btn("DACTE em PDF", largura=140)
+        bd.setObjectName("btn_secundario")
+        bd.setToolTip("Gera o DACTE deste CT-e a partir do XML (neste PC)")
+        bd.clicked.connect(lambda: self.abrir_dacte(d))
+        bp.addWidget(bd)
+        bp.addStretch(1)
+        caixa = QWidget()
+        caixa.setLayout(bp)
+        self.lay_cte.addWidget(caixa)
         self.lay_cte.addWidget(self.box_notas, 1)
         self.box_notas.show()
 
@@ -565,5 +602,70 @@ class TelaCte(QWidget):
                 chip="ruim" if cancelada else "ok")
         c.campo(4, 0, "Chave de acesso", d["chave"], span=5)
         self.lay_nfe.addWidget(c)
+        bd = _btn("DANFE em PDF", largura=140)
+        bd.setObjectName("btn_secundario")
+        bd.clicked.connect(lambda: self.abrir_danfe(d))
+        self.lay_nfe.addWidget(bd, 0, Qt.AlignmentFlag.AlignLeft)
+        if self._compartilhado():
+            self.lbl_ctes_nfe = texto_mudo("Procurando no banco os CT-e que transportam esta nota…")
+            self.lay_nfe.addWidget(self.lbl_ctes_nfe)
+            self._ctes_da_nfe(d["chave"])
         self.lay_nfe.addStretch(1)
         self.pilha.setCurrentWidget(self.pag_nfe)
+
+    # ── DANFE / DACTE (fiscal/documentos_pdf.py) ──
+    def _gerar_pdf(self, gerar, xml, tipo: str, numero: str, serie: str) -> None:
+        import os
+        from fiscal import documentos_pdf
+        if not xml:
+            QMessageBox.information(self, tipo, "O XML deste documento não está disponível neste PC.")
+            return
+        caminho = os.path.join(documentos_pdf.pasta_temporaria(), documentos_pdf.nome_arquivo(tipo, numero, serie))
+        try:
+            gerar(xml, caminho)
+        except Exception as e:                       # noqa: BLE001
+            QMessageBox.critical(self, tipo, f"Não foi possível gerar o {tipo}:\n{e}")
+            return
+        self.lbl_status.setText(f"{tipo} gerado: {caminho}")
+        try:
+            os.startfile(caminho)
+        except (AttributeError, OSError) as e:
+            QMessageBox.warning(self, tipo, f"PDF gerado em {caminho}, mas não abriu: {e}")
+
+    def abrir_dacte(self, d: dict) -> None:
+        from fiscal import documentos_pdf
+        xml = self._xml_aberto if getattr(self, "_xml_aberto_chave", None) == d["chave"] else self.cache.obter(d["chave"])
+        self._gerar_pdf(documentos_pdf.gerar_dacte, xml, "DACTE", d["numero"], d["serie"])
+
+    def abrir_danfe(self, d: dict) -> None:
+        from fiscal import documentos_pdf
+        self._gerar_pdf(documentos_pdf.gerar_danfe, self.cache.obter_nfe(d["chave"]), "DANFE", d["numero"], d["serie"])
+
+    def _ctes_da_nfe(self, chave: str) -> None:
+        """CT-e do banco compartilhado que levam a NF-e (frete FOB > CIF > Terceiro)."""
+        from fiscal import xml_banco
+
+        def ok(r):
+            try:
+                lb = self.lbl_ctes_nfe
+                lb.text()
+            except (AttributeError, RuntimeError):
+                return
+            ctes = r["ctes"]
+            if not ctes:
+                lb.setText("Nenhum CT-e do banco compartilhado transporta esta nota.")
+                return
+            frete, cte = xml_banco.frete_da_nfe(ctes)
+            linhas = [f"Frete pelo CT-e: {frete or '—'}  (CT-e nº {cte['numero']} de {cte['emitente']})"]
+            for c in ctes:
+                linhas.append(f"• CT-e nº {c['numero']} · {c['frete'] or '—'} · {len(c['notas'])} nota(s) · {c['chave']}")
+            lb.setText("\n".join(linhas))
+            lb.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+
+        t = Tarefa(lambda: xml_banco.consultar(chave, self.cache.sb), self)
+        t.pronto.connect(ok)
+        t.falhou.connect(lambda m: getattr(self, "lbl_ctes_nfe", None) and self.lbl_ctes_nfe.setText(
+            f"Banco compartilhado indisponível: {m}"))
+        t.finished.connect(lambda: self._tarefas_extra.remove(t) if t in self._tarefas_extra else None)
+        self._tarefas_extra.append(t)
+        t.start()

@@ -266,12 +266,6 @@ class MenuPerfil(QWidget):
         self._btn_editar.clicked.connect(lambda: self.navegar.emit("editar_perfil"))
         layout.addWidget(self._btn_editar)
 
-        self._btn_gerenciar = _btn_acao("Gerenciar Usuários")
-        self._btn_gerenciar.setObjectName("btn_secundario")
-        self._btn_gerenciar.clicked.connect(lambda: self.navegar.emit("gerenciar_usuarios"))
-        self._btn_gerenciar.hide()
-        layout.addWidget(self._btn_gerenciar)
-
         self._btn_relatorio = _btn_acao("Gerar relatório de problemas")
         self._btn_relatorio.setObjectName("btn_secundario")
         self._btn_relatorio.setToolTip("Cria um arquivo .zip com os registros do sistema para enviar ao suporte")
@@ -307,7 +301,7 @@ class MenuPerfil(QWidget):
             QMessageBox.critical(self, "Erro", f"Não foi possível gerar o relatório:\n{e}")
 
     def atualizar_role(self, role: str) -> None:
-        self._btn_gerenciar.setVisible(role == "admin")
+        """Nada a mostrar por função aqui: os usuários ficam no seletor do Prisma (fora dos módulos)."""
 
 
 # ─────────────────────────────────────────────────────────────────────────────

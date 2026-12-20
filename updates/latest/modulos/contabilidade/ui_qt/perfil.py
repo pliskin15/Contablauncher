@@ -177,7 +177,6 @@ class DialogoSenha(_Dialogo):
 class TelaPerfil(QWidget):
     voltar = pyqtSignal()
     perfil_salvo = pyqtSignal(dict)
-    abrir_usuarios = pyqtSignal()
     sair = pyqtSignal()
 
     def __init__(self, usuario: dict, parent=None):
@@ -223,8 +222,6 @@ class TelaPerfil(QWidget):
         for glifo, titulo, desc, fn, admin in [
             ("", "Editar perfil", "Nome, e-mail e foto (vale para o Prisma todo)", self._editar, False),
             ("", "Alterar senha", "Troque a sua senha de acesso", self._senha, False),
-            ("", "Usuários e funções", "Cadastro de usuários, funções e módulos que cada uma acessa",
-             self.abrir_usuarios.emit, True),
         ]:
             if admin and not self._eh_admin():
                 continue

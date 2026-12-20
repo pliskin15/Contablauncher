@@ -718,6 +718,16 @@ def _open_folha_pagamento(root: tk.Tk, on_close):
     return win
 
 
+def _open_so_janela_nova(root: tk.Tk, on_close):
+    """Telas que só existem na janela nova (PyQt6), como a Consulta NF-e – Impostos."""
+    win = tk.Toplevel(root)
+    win.title("Prisma")
+    tk.Label(win, text="Esta tela só existe na janela nova do Prisma.\nAbra o Contabilidade pelo Prisma.exe.",
+             padx=30, pady=24, font=("Segoe UI", 10)).pack()
+    win.protocol("WM_DELETE_WINDOW", lambda: on_close(win))
+    return win
+
+
 def _open_transmit(root: tk.Tk, on_close):
     import transmit
 
@@ -939,6 +949,12 @@ MODULES = [
         "factory":  _open_folha_pagamento,
     },
     {
+        "emoji": "🧾",
+        "title": "Consulta NF-e – Impostos",
+        "subtitle": "Itens, ICMS, desonerado, TIPI, totais, duplicatas e frete pelo CT-e",
+        "factory": _open_so_janela_nova,
+    },
+    {
         "emoji": "📤",
         "title": "Conversor NF-e",
         "subtitle": "Banco Geral → Modelo ICMS Unificado",
@@ -958,7 +974,7 @@ GRUPOS = [
                           "Relatório Ticket Log", "Adiantamentos", "Robô de Busca"]),
     ("Fiscal",           ["Central Fiscal", "Controle de Obrigações","Livro Fiscal Saída", "Notas Fiscais", "Conferência Legado x Protheus",
                           "Consulta DAI",
-                          "Consulta CT-e", "Conversor NF-e"]),
+                          "Consulta CT-e", "Consulta NF-e – Impostos", "Conversor NF-e"]),
     ("Folha",            ["Folha de Pagamento x Contábil"]),
     ("Cofre e Importações", ["Cofre", "Importações", "Gerador TXT Protheus"]),
 ]

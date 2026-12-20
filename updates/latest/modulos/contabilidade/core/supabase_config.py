@@ -45,6 +45,11 @@ def get_supabase() -> Client:
                 f"Verifique o arquivo .env em: {_ENV_PATH}"
             )
         _client = create_client(url, key)
+        try:                                    # recebe o token da sessão em toda chamada (controle único)
+            from plataforma import usuarios as _usuarios
+            _usuarios.registrar_cliente(_client)
+        except ImportError:                      # rodando fora da Plataforma
+            pass
     return _client
 
 

@@ -2,7 +2,7 @@
 ui/perfil.py
 Telas de perfil do usuário em PyQt6:
 - EditarPerfilWidget  : editar próprio perfil (nome, email, senha, foto)
-- GerenciarUsuariosWidget : listagem + CRUD de usuários (admin)
+- Usuários (admin): tela única do Prisma no núcleo, plataforma/ui/usuarios.py
 """
 
 from __future__ import annotations
@@ -31,11 +31,6 @@ from PyQt6.QtWidgets import (
 )
 
 from core.auth import (
-    create_user,
-    find_user,
-    load_users,
-    save_users,
-    set_password,
     update_user,
 )
 from theme import COLORS
@@ -154,11 +149,13 @@ class EditarPerfilWidget(QWidget):
         self._e_email = _campo("E-mail")
         self._e_email.setText(usuario.get("email") or "")
         self._e_pwd   = _campo("Nova senha (deixe em branco para manter)", senha=True)
+        self._e_atual = _campo("Senha atual (só para trocar a senha)", senha=True)
 
         form.addRow("Nome:",     self._e_nome)
         form.addRow("Username:", self._e_user)
         form.addRow("E-mail:",   self._e_email)
         form.addRow("Senha:",    self._e_pwd)
+        form.addRow("Senha atual:", self._e_atual)
 
         # Role: admin pode alterar o próprio role; demais só visualizam
         if self._is_admin:
@@ -235,6 +232,9 @@ class EditarPerfilWidget(QWidget):
         if senha and len(senha) < 6:
             self._mostrar_erro("A senha deve ter pelo menos 6 caracteres.")
             return
+        if senha and not self._e_atual.text():
+            self._mostrar_erro("Para trocar a senha, informe também a senha atual.")
+            return
 
         try:
             u = update_user(
@@ -244,6 +244,7 @@ class EditarPerfilWidget(QWidget):
                 role=role,
                 nome=nome,
                 nova_senha=senha or None,
+                senha_atual=self._e_atual.text() or None,    # conferida no banco
                 foto=self._foto_path,                    # "" remove a foto
             )
             QMessageBox.information(self, "Sucesso", "Perfil atualizado com sucesso.")
@@ -255,277 +256,3 @@ class EditarPerfilWidget(QWidget):
     def _mostrar_erro(self, msg: str) -> None:
         self._erro.setText(msg)
         self._erro.show()
-
-
-# ─────────────────────────────────────────────────────────────────────────────
-# GERENCIAR USUÁRIOS (ADMIN)
-# ─────────────────────────────────────────────────────────────────────────────
-
-class GerenciarUsuariosWidget(QWidget):
-    """Listagem + CRUD de usuários — restrito a administradores."""
-
-    voltar = pyqtSignal()
-
-    def __init__(self, usuario_logado: dict, parent: QWidget | None = None) -> None:
-        super().__init__(parent)
-        self._usuario_logado = usuario_logado
-
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(24, 16, 24, 16)
-        layout.setSpacing(10)
-
-        layout.addWidget(_titulo("Gerenciar Usuários"))
-
-        # Lista
-        self._lista = QListWidget()
-        self._lista.setAlternatingRowColors(True)
-        self._lista.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
-        layout.addWidget(self._lista)
-
-        # Botões de ação
-        btns = QHBoxLayout()
-        btns.setSpacing(8)
-        for texto, slot in [
-            ("Novo",           self._criar),
-            ("Editar",         self._editar),
-            ("Trocar Senha",   self._trocar_senha),
-            ("Ativar/Desativar", self._ativar_desativar),
-        ]:
-            b = _btn(texto)
-            b.clicked.connect(slot)
-            btns.addWidget(b)
-        layout.addLayout(btns)
-
-        btn_voltar = _btn("Voltar", perigo=True)
-        btn_voltar.clicked.connect(self.voltar)
-        layout.addWidget(btn_voltar)
-
-        self._refresh()
-
-    # ── Dados ────────────────────────────────────────────────────────────────
-
-    def _refresh(self, selecionar: str | None = None) -> None:
-        sel = selecionar or (self._sel_user() or {}).get("username")   # mantém o usuário selecionado
-        self._lista.clear()
-        for u in load_users():
-            status = "ativo" if u.get("ativo", True) else "inativo"
-            item = QListWidgetItem(
-                f"{u.get('username')}  —  {u.get('nome')}  [{u.get('role')}]  ({status})"
-            )
-            item.setData(Qt.ItemDataRole.UserRole, u)
-            self._lista.addItem(item)
-            if sel and u.get("username") == sel:
-                self._lista.setCurrentItem(item)
-
-    def _sel_user(self) -> dict | None:
-        item = self._lista.currentItem()
-        if item:
-            return item.data(Qt.ItemDataRole.UserRole)
-        return None
-
-    # ── Ações ─────────────────────────────────────────────────────────────────
-
-    def _criar(self) -> None:
-        dlg = _FormUsuarioDialog("Novo Usuário", parent=self)
-        if dlg.exec():
-            d = dlg.dados()
-            try:
-                create_user(
-                    username=d["username"], senha=d["senha"], email=d["email"] or None,
-                    role=d["role"], nome=d["nome"] or None,
-                )
-                self._refresh(selecionar=d["username"].lower())
-            except Exception as e:
-                log.exception("Erro em %s", __name__)
-                QMessageBox.critical(self, "Erro", str(e))
-
-    def _editar(self) -> None:
-        u = self._sel_user()
-        if not u:
-            QMessageBox.warning(self, "Atenção", "Selecione um usuário para editar.")
-            return
-        dlg = _FormUsuarioDialog("Editar Usuário", usuario=u, parent=self)
-        if dlg.exec():
-            d = dlg.dados()
-            try:
-                update_user(
-                    orig_username=u["username"], new_username=d["username"], email=d["email"],
-                    role=d["role"], nome=d["nome"], nova_senha=d["nova_senha"],
-                )
-                self._refresh(selecionar=d["username"].lower())
-            except Exception as e:
-                log.exception("Erro em %s", __name__)
-                QMessageBox.critical(self, "Erro", str(e))
-
-    def _trocar_senha(self) -> None:
-        u = self._sel_user()
-        if not u:
-            return
-        dlg = _TrocarSenhaDialog(u["username"], parent=self)
-        if dlg.exec():
-            try:
-                set_password(u["username"], dlg.nova_senha)
-                QMessageBox.information(self, "Sucesso", "Senha alterada.")
-            except Exception as e:
-                log.exception("Erro em %s", __name__)
-                QMessageBox.critical(self, "Erro", str(e))
-
-    def _ativar_desativar(self) -> None:
-        u = self._sel_user()
-        if not u:
-            return
-        if u.get("username") == (self._usuario_logado or {}).get("username") and u.get("ativo", True):
-            QMessageBox.warning(self, "Atenção", "Você não pode desativar o próprio usuário.")
-            return
-        u["ativo"] = not u.get("ativo", True)
-        try:
-            save_users([u])                  # grava só este usuário (recarregar antes descartava a mudança)
-        except Exception as e:
-            log.exception("Erro em %s", __name__)
-            QMessageBox.critical(self, "Erro", str(e))
-        self._refresh()
-
-
-# ─────────────────────────────────────────────────────────────────────────────
-# DIÁLOGOS AUXILIARES
-# ─────────────────────────────────────────────────────────────────────────────
-
-class _FormUsuarioDialog:
-    """Formulário genérico para criar/editar usuário (usado como QDialog inline)."""
-
-    def __init__(
-        self,
-        titulo: str,
-        usuario: dict | None = None,
-        parent: QWidget | None = None,
-    ) -> None:
-        from PyQt6.QtWidgets import QDialog
-        # Usamos QDialog diretamente aqui
-        self._dlg = _DialogoForm(titulo, usuario, parent)
-
-    def exec(self) -> bool:
-        from PyQt6.QtWidgets import QDialog
-        return self._dlg.exec() == QDialog.DialogCode.Accepted
-
-    def dados(self) -> dict:
-        return self._dlg.dados()
-
-
-class _DialogoForm:
-    """Formulário de usuário: embrulha um QDialog. (Não herda de QWidget: antes herdava sem chamar
-    __init__, e por isso o botão OK nunca executava a validação.)"""
-
-    def __init__(self, titulo: str, usuario: dict | None, parent):
-        from PyQt6.QtWidgets import QDialog
-        self._q = QDialog(parent)
-        self._q.setWindowTitle(titulo)
-        self._q.setFixedSize(400, 340)
-        self._usuario = usuario or {}
-
-        layout = QVBoxLayout(self._q)
-        layout.setSpacing(10)
-        layout.setContentsMargins(24, 16, 24, 16)
-
-        form = QFormLayout()
-        self._e_user  = _campo("Username")
-        self._e_user.setText(self._usuario.get("username", ""))
-        self._e_nome  = _campo("Nome")
-        self._e_nome.setText(self._usuario.get("nome", ""))
-        self._e_email = _campo("E-mail")
-        self._e_email.setText(self._usuario.get("email", "") or "")
-        self._e_pwd   = _campo("Senha (mín. 6 chars)", senha=True)
-        self._cb_role = QComboBox()
-        self._cb_role.addItems(ROLES)
-        self._cb_role.setCurrentText(self._usuario.get("role", "auditor"))
-
-        form.addRow("Username:", self._e_user)
-        form.addRow("Nome:",     self._e_nome)
-        form.addRow("E-mail:",   self._e_email)
-        form.addRow("Senha:",    self._e_pwd)
-        form.addRow("Perfil:",   self._cb_role)
-        layout.addLayout(form)
-
-        self._erro = _erro_label()
-        layout.addWidget(self._erro)
-
-        btns = QHBoxLayout()
-        btn_ok     = _btn("OK")
-        btn_fechar = _btn("Cancelar", perigo=True)
-        btn_ok.clicked.connect(self._validar)
-        btn_fechar.clicked.connect(self._q.reject)
-        btns.addWidget(btn_ok)
-        btns.addWidget(btn_fechar)
-        layout.addLayout(btns)
-
-    def exec(self):
-        return self._q.exec()
-
-    def dados(self) -> dict:
-        senha = self._e_pwd.text()
-        return {
-            "username":   self._e_user.text().strip(),
-            "nome":       self._e_nome.text().strip(),
-            "email":      self._e_email.text().strip(),
-            "role":       self._cb_role.currentText(),
-            "nova_senha": senha if senha else None,
-            "senha":      senha,
-        }
-
-    def _validar(self) -> None:
-        from PyQt6.QtWidgets import QDialog
-        d = self.dados()
-        if not d["username"] or not d["email"]:
-            self._erro.setText("Username e e-mail são obrigatórios.")
-            self._erro.show()
-            return
-        if not re.match(r"[^@]+@[^@]+\.[^@]+", d["email"]):
-            self._erro.setText("E-mail inválido.")
-            self._erro.show()
-            return
-        if not self._usuario and not d["senha"]:
-            self._erro.setText("Informe uma senha (mínimo 6 caracteres).")
-            self._erro.show()
-            return
-        if d["senha"] and len(d["senha"]) < 6:
-            self._erro.setText("Senha deve ter pelo menos 6 caracteres.")
-            self._erro.show()
-            return
-        self._q.accept()
-
-
-class _TrocarSenhaDialog:
-    def __init__(self, username: str, parent):
-        from PyQt6.QtWidgets import QDialog, QDialogButtonBox
-        self._dlg = QDialog(parent)
-        self._dlg.setWindowTitle(f"Trocar senha — {username}")
-        self._dlg.setFixedSize(320, 160)
-        self.nova_senha = ""
-
-        layout = QVBoxLayout(self._dlg)
-        layout.setContentsMargins(20, 16, 20, 16)
-        layout.setSpacing(10)
-
-        form = QFormLayout()
-        self._e_pwd = _campo("Nova senha", senha=True)
-        form.addRow("Nova senha:", self._e_pwd)
-        layout.addLayout(form)
-
-        btns = QHBoxLayout()
-        btn_ok  = _btn("Salvar")
-        btn_can = _btn("Cancelar", perigo=True)
-        btn_ok.clicked.connect(self._confirmar)
-        btn_can.clicked.connect(self._dlg.reject)
-        btns.addWidget(btn_ok)
-        btns.addWidget(btn_can)
-        layout.addLayout(btns)
-
-    def exec(self):
-        from PyQt6.QtWidgets import QDialog
-        return self._dlg.exec() == QDialog.DialogCode.Accepted
-
-    def _confirmar(self) -> None:
-        self.nova_senha = self._e_pwd.text()
-        if len(self.nova_senha) < 6:
-            QMessageBox.warning(self._dlg, "Atenção", "Senha deve ter pelo menos 6 caracteres.")
-            return
-        self._dlg.accept()

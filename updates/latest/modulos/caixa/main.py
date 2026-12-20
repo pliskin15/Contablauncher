@@ -23,7 +23,7 @@ from ui.menu import (
     MenuPrincipal,
     SubMenuLivroFiscal,
 )
-from ui.perfil import EditarPerfilWidget, GerenciarUsuariosWidget
+from ui.perfil import EditarPerfilWidget
 from ui.workspace import Workspace
 
 
@@ -48,14 +48,14 @@ def montar_janela(usuario: dict) -> MainWindow:
         TITULOS[rota] = TITULOS["livro_fiscal"]
     for rota in ("conciliacao_cartoes", "conciliacao_pix_qrcode", "conciliacao_pix_maquineta"):
         TITULOS[rota] = TITULOS["conciliacao"]
-    for rota in ("perfil", "editar_perfil", "gerenciar_usuarios"):
+    for rota in ("perfil", "editar_perfil"):
         TITULOS[rota] = "Perfil"
 
     def _titulo_de(rota: str) -> str:
         return TITULOS.get(rota, rota)
 
     def _apos_salvar_perfil(u: dict, ws) -> None:
-        set_current_user(u)
+        set_current_user({**(get_current_user() or {}), **u})      # mantém o token da sessão
         win.atualizar_usuario(u.get("nome", ""), u.get("role", ""), u.get("foto"))
         ws.mostrar("menu")
 
@@ -72,8 +72,6 @@ def montar_janela(usuario: dict) -> MainWindow:
             w = EditarPerfilWidget(usuario)
             w.salvo.connect(lambda u: _apos_salvar_perfil(u, ws))
             return w
-        if chave == "gerenciar_usuarios":
-            return GerenciarUsuariosWidget(usuario)
         if chave == "livro_fiscal":
             return SubMenuLivroFiscal()
         if chave == "livro_fiscal_view":

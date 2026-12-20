@@ -33,7 +33,7 @@ from core.auth import (
     create_user,
     find_user,
     load_users,
-    set_password,
+    redefinir_por_admin,
 )
 from theme import COLORS
 
@@ -123,23 +123,6 @@ class RecuperarSenhaDialog(QDialog):
         if not username:
             _mostrar_erro(self._erro, "Informe o username.")
             return
-        # Só um administrador autenticado pode redefinir senhas
-        try:
-            adm = authenticate(self._e_adm.text().strip(), self._e_adm_p.text())
-        except LoginBloqueado as e:
-            _mostrar_erro(self._erro, str(e))
-            return
-        except Exception as e:
-            log.exception("Falha ao autenticar administrador")
-            _mostrar_erro(self._erro, f"Erro: {e}")
-            return
-        if not adm or adm.get("role") != "admin":
-            _mostrar_erro(self._erro, "Credenciais de administrador inválidas.")
-            return
-        u = find_user(username, only_active=True)
-        if not u:
-            _mostrar_erro(self._erro, "Usuário não encontrado ou inativo.")
-            return
         if len(nova) < 6:
             _mostrar_erro(self._erro, "A nova senha deve ter pelo menos 6 caracteres.")
             return
@@ -147,10 +130,12 @@ class RecuperarSenhaDialog(QDialog):
             _mostrar_erro(self._erro, "A confirmação não confere com a nova senha.")
             return
 
-        try:
-            set_password(username, nova)
+        try:          # só um administrador (conferido no banco) redefine senhas — controle único
+            redefinir_por_admin(self._e_adm.text().strip(), self._e_adm_p.text(), username, nova)
             QMessageBox.information(self, "Sucesso", "Senha alterada com sucesso.")
             self.accept()
+        except (LoginBloqueado, ValueError) as e:
+            _mostrar_erro(self._erro, str(e))
         except Exception as e:
             log.exception("Falha ao alterar senha")
             _mostrar_erro(self._erro, f"Erro ao alterar senha: {e}")
