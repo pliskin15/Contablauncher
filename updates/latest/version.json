@@ -1,7 +1,7 @@
 {
   "version": "7.20",
   "released_at": "2026-12-20 22:01:59",
-  "base_url": "https://raw.githubusercontent.com/pliskin15/Contablauncher/02e9b9551cd1e3174505aaa791f80b50dfafa06c/updates/latest",
+  "base_url": "https://raw.githubusercontent.com/pliskin15/Contablauncher/48089921994d08e3fdab54e9f84f0b5b8d393ff4/updates/latest",
   "files": {
     "_internal/_asyncio.pyd": {
       "sha256": "f9594a2a4f45570dbfdf1f3471194ae7b27dc117c54b9af6bc22df9c93830f8b",
