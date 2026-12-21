@@ -271,6 +271,10 @@ class TelaDiaFechamento(QWidget, _ComTarefas):
         l.addWidget(_tabela(["Forma", "Remessa", "Saídas", "Diferença"], linhas, esticar=0))
         root.addWidget(caixa)
 
+        # fechamento por caixa (web): soma das prévias dos caixas × este memorando geral
+        if d.get("por_caixa"):
+            root.addWidget(self._secao_por_caixa(d["por_caixa"]))
+
         # documentos da loja (Getnet, sucata, devolução, cofre, despesas…) e a conferência do auditor
         root.addWidget(self._secao_documentos(d))
 
@@ -477,6 +481,32 @@ class TelaDiaFechamento(QWidget, _ComTarefas):
     def _auditor(self) -> str:
         return self._usuario.get("username") or self._usuario.get("nome") or "auditor"
 
+    @staticmethod
+    def _secao_por_caixa(pc: dict) -> QFrame:
+        """A loja fechou por caixa: cada caixa enviou uma prévia e a soma foi comparada com o geral. O auditor vê
+        só as linhas que não bateram e a justificativa da loja (não vê os memorandos dos caixas)."""
+        caixa, l = _secao("Fechamento por caixa")
+        nomes = ", ".join(c.get("nome") or c.get("login", "") for c in pc.get("caixas") or [])
+        l.addWidget(_rotulo(f"A loja fechou por caixa ({len(pc.get('caixas') or [])} caixa(s): {nomes}). A soma dos "
+                            "caixas foi comparada com este memorando geral, com a tolerância de R$ 1,50. As "
+                            "justificativas e os documentos abaixo vieram das prévias de cada caixa.",
+                            9, C["TEXTO_SEC"], quebra=True))
+        difs = pc.get("diferencas") or []
+        if not difs:
+            l.addWidget(_rotulo("✓ A soma dos caixas bateu com o memorando geral.", 9, C["POSITIVO"], negrito=True))
+            return caixa
+        linhas = [[x["nome"], fw.brl(x["soma"]), fw.brl(x["geral"]), (fw.brl(x["diferenca"]), C["NEGATIVO"])]
+                  for x in difs]
+        l.addWidget(_rotulo("Onde a soma dos caixas não bateu (diferença = geral − soma dos caixas):", 9, negrito=True))
+        l.addWidget(_tabela(["Linha", "Soma dos caixas", "Geral", "Diferença"], linhas, esticar=0))
+        just = pc.get("justificativas") or []
+        if just:
+            linhas = [[j.get("nome") or j.get("linha", ""), j.get("caixa_nome") or "", fw.brl(j["valor"]), j["texto"],
+                       f"{j.get('quem', '')} {fw.data_hora_br(j.get('quando'))}"] for j in just]
+            l.addWidget(_rotulo("Justificativa da loja:", 9, negrito=True))
+            l.addWidget(_tabela(["Linha", "Caixa", "Valor", "Justificativa", "Quem / quando"], linhas, esticar=3))
+        return caixa
+
     def _secao_documentos(self, d: dict) -> QFrame:
         docs = d.get("documentos") or []
         caixa, l = _secao("Documentos da loja")
@@ -562,8 +592,11 @@ class TelaDiaFechamento(QWidget, _ComTarefas):
         acoes = QHBoxLayout()
         acoes.setSpacing(4)
         for i, a in enumerate(doc.get("arquivos") or [], 1):
-            b = _botao(f"Abrir {i}" if n > 1 else "Abrir", secundario=True)
-            b.setToolTip(a.get("nome_original") or "")
+            texto = f"Abrir {i}" if n > 1 else "Abrir"
+            if a.get("caixa_nome"):          # fechamento por caixa: o comprovante veio da prévia deste caixa
+                texto += f" · {a['caixa_nome']}"
+            b = _botao(texto, secundario=True)
+            b.setToolTip(" · ".join(x for x in (a.get("caixa_nome"), a.get("nome_original")) if x))
             b.clicked.connect(lambda _=False, did=a["id"]: _abrir_pdf(self, self._id, "documento", doc_id=did))
             acoes.addWidget(b)
         if conferir:
