@@ -72,6 +72,8 @@ TELAS: list[Tela] = [
          "Folha", "", migrada=True),
     # Cofre e Importações
     Tela("Cofre", "Painel do Cofre - Prossegur e Brinks", "Cofre e Importações", "", migrada=True),
+    Tela("Mapa de Lojas", "Lojas por regional, com CNPJ e auditor responsável", "Cofre e Importações", "\ue707",
+         migrada=True),
     Tela("Importações", "Geração dos modelos de INPUT para as importações", "Cofre e Importações", "", migrada=True),
     Tela("Gerador TXT Protheus", "Gera o TXT de lançamentos contábeis para importação em lote",
          "Cofre e Importações", "", migrada=True),

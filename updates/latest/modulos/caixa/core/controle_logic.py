@@ -6,9 +6,7 @@ Sem dependências de UI.
 
 from __future__ import annotations
 
-import calendar
 import copy
-from collections import defaultdict
 from datetime import date, datetime, timedelta
 
 from config import (
@@ -19,6 +17,11 @@ from config import (
     STATUS_OPCOES,
 )
 from core.helpers import normalizar_loja_valor, normalizar_regional
+from compartilhado.lojas import dados as _dados
+from compartilhado.lojas.regras import (  # noqa: F401  (reexportados: o resto do Caixa importa daqui)
+    PERFIL_TESTE, _ultimo_dia_com_dado, agrupar_por_regional, chave_vigencia, eh_perfil_teste,
+    get_perfis_do_mes, inferir_vigencias, sem_teste, ultimo_dia_mes, ultimo_dia_mes_from_full, vigencia_efetiva,
+)
 from supabase_config import supabase
 
 import logging
@@ -31,35 +34,11 @@ log = logging.getLogger(__name__)
 
 def carregar_lojas() -> list[dict]:
     try:
-        res  = supabase.table("lojas").select("*").order("id").execute()
-        dados = res.data or []
-        return [
-            {
-                "loja":     d.get("loja", "Sem Nome"),
-                "cnpj":     d.get("cnpj", ""),
-                "regional": normalizar_regional(d.get("regional", "")),
-            }
-            for d in dados
-        ]
+        return _dados.ler_lojas(supabase)
     except Exception as e:
         log.exception("Erro em %s", __name__)
         log.warning(f"[controle_logic] carregar_lojas: {e}", exc_info=True)
         return []
-
-
-def agrupar_por_regional(lojas: list[dict]) -> list[tuple[str, list[dict]]]:
-    ORDEM = ["AM", "RR", "PA", "MA", "MT", "AP", "OUTROS"]
-    grupos: dict[str, list] = defaultdict(list)
-    for loja in lojas:
-        grupos[normalizar_regional(loja.get("regional", ""))].append(loja)
-    ordenados = []
-    for reg in ORDEM:
-        if reg in grupos:
-            ordenados.append((reg, grupos[reg]))
-    for reg, lst in grupos.items():
-        if reg not in ORDEM:
-            ordenados.append((reg, lst))
-    return ordenados
 
 
 def loja_abre_domingo(nome_loja: str, data=None) -> bool:
@@ -79,17 +58,8 @@ def loja_abre_domingo(nome_loja: str, data=None) -> bool:
 # Um perfil chamado "teste" é só para testar a ligação com a Plataforma Web: só o admin vê, não entra em
 # nenhuma conta (Análise, Análise Gestão, Mapa, resumo, troca de auditor…) nem disputa loja com os perfis
 # reais. Nele as lojas contam só de TESTE_INICIO a TESTE_FIM e só existe a aba do fechamento web.
-PERFIL_TESTE = "teste"
 TESTE_INICIO = date(2026, 12, 10)
 TESTE_FIM = date(2026, 12, 18)
-
-
-def eh_perfil_teste(perfil: dict | None) -> bool:
-    return str((perfil or {}).get("nome") or "").strip().lower() == PERFIL_TESTE
-
-
-def sem_teste(perfis: list[dict] | None) -> list[dict]:
-    return [p for p in (perfis or []) if not eh_perfil_teste(p)]
 
 
 def faixa_do_teste(ano: int, mes: int, n_dias: int) -> tuple[int, int] | None:
@@ -121,14 +91,7 @@ def carregar_perfis_todos() -> list[dict]:
     """Todos os perfis de todos os usuários — usado só para totais agregados
     (Análise Mensal > Geral). Garante `usuario_dono` em cada doc."""
     try:
-        res = (supabase.table("perfis").select("doc,usuario_dono")
-               .order("created_at", desc=True).execute())
-        out = []
-        for row in (res.data or []):
-            doc = dict(row.get("doc") or {})
-            doc.setdefault("usuario_dono", row.get("usuario_dono") or "")
-            out.append(doc)
-        return sem_teste(out)            # totais da produção: o perfil "teste" nunca entra
+        return _dados.ler_perfis_todos(supabase)     # o perfil "teste" nunca entra nos totais
     except Exception as e:
         log.exception("Erro em %s", __name__)
         log.warning(f"[controle_logic] carregar_perfis_todos: {e}", exc_info=True)
@@ -185,10 +148,6 @@ def limpar_todos_os_perfis() -> None:
     supabase.table("perfis").delete().neq("nome", "").execute()
 
 
-def get_perfis_do_mes(perfis: list[dict], mes_full: str) -> list[dict]:
-    return [p for p in (perfis or []) if p.get("mes") == mes_full]
-
-
 # ─────────────────────────────────────────────────────────────────────────────
 # VALES
 # ─────────────────────────────────────────────────────────────────────────────
@@ -214,16 +173,13 @@ def salvar_analise_vales(analise_vales: dict) -> None:
 
 # Cores dos auditores no Mapa de Lojas — compartilhadas por todos os usuários.
 # Reaproveita a tabela de documentos já existente (id próprio), sem alterar o banco.
-_ID_CORES_MAPA = "mapa_lojas_cores"
+_ID_CORES_MAPA = _dados.ID_CORES_MAPA
 
 
 def carregar_cores_mapa() -> dict[str, str]:
     """{username: '#rrggbb'} salvo para o Mapa de Lojas ({} se não houver ou se falhar)."""
     try:
-        res  = supabase.table("analise_vales_doc").select("doc").eq("id", _ID_CORES_MAPA).limit(1).execute()
-        data = res.data or []
-        if data and isinstance(data[0].get("doc"), dict):
-            return {str(k): str(v) for k, v in data[0]["doc"].items()}
+        return _dados.ler_cores_mapa(supabase)
     except Exception:
         log.warning("Não foi possível carregar as cores do mapa", exc_info=True)
     return {}
@@ -236,21 +192,6 @@ def salvar_cores_mapa(cores: dict[str, str]) -> None:
 # ─────────────────────────────────────────────────────────────────────────────
 # VIGÊNCIA / DIAS
 # ─────────────────────────────────────────────────────────────────────────────
-
-def ultimo_dia_mes(ano: int, mes_num: int) -> int:
-    return calendar.monthrange(ano, mes_num)[1]
-
-
-def ultimo_dia_mes_from_full(mes_full: str) -> int:
-    """Recebe 'Mês/AAAA' e retorna o último dia do mês."""
-    try:
-        mes_nome, ano_str = mes_full.split("/")
-        ano     = int(ano_str)
-        mes_num = MESES_PTBR.index(mes_nome) + 1
-        return ultimo_dia_mes(ano, mes_num)
-    except Exception:
-        return 31
-
 
 def dia_dentro_vigencia(loja_dict: dict, dia_int: int, dias_mes: int) -> bool:
     """Retorna True se dia_int está dentro da vigência da loja no perfil."""
@@ -430,73 +371,6 @@ def aplicar_troca_loja(
 # ─────────────────────────────────────────────────────────────────────────────
 # TROCA DE AUDITOR (simplificada) + VIGÊNCIA POR DIA
 # ─────────────────────────────────────────────────────────────────────────────
-
-_STATUS_SEM_DADO = ("", "DOMINGO", "NÃO INICIADA", "NAO INICIADA")
-
-
-def _ultimo_dia_com_dado(ent: dict) -> int:
-    """Último dia com status lançado (ignora domingo/em branco/não iniciada)."""
-    ult = 0
-    for d, st in (ent.get("dias") or {}).items():
-        if str(st or "").strip().upper() in _STATUS_SEM_DADO:
-            continue
-        try:
-            ult = max(ult, int(d))
-        except (TypeError, ValueError):
-            pass
-    return ult
-
-
-def vigencia_efetiva(ent: dict, ultimo: int, inferidas: dict | None = None,
-                     chave: tuple | None = None) -> tuple[int, int]:
-    """(ini, fim) da loja no perfil: vigência gravada > inferida > mês inteiro."""
-    v = ent.get("vigencia")
-    if isinstance(v, dict) and v:
-        try:
-            return max(1, int(v.get("ini", 1))), min(ultimo, int(v.get("fim", ultimo)))
-        except (TypeError, ValueError):
-            pass
-    if inferidas and chave in inferidas:
-        return inferidas[chave]
-    return 1, ultimo
-
-
-def chave_vigencia(perfil: dict, loja: str) -> tuple:
-    return (perfil.get("usuario_dono", ""), perfil.get("nome", ""), loja)
-
-
-def inferir_vigencias(perfis: list[dict], mes_full: str) -> dict:
-    """
-    Trocas de auditor feitas "na mão" (sem vigência gravada): a mesma loja aparece
-    em mais de um perfil do mês. Quem parou de lançar mais cedo era o auditor
-    anterior — fica com os dias até o seu último lançamento; o seguinte assume dali.
-    Retorna {(dono, nome_perfil, loja): (ini, fim)}. Grupos com vigência gravada
-    ou com empate de último dia não são inferidos.
-    """
-    ultimo = ultimo_dia_mes_from_full(mes_full)
-    grupos: dict[str, list] = defaultdict(list)
-    for p in get_perfis_do_mes(perfis, mes_full):
-        for ent in (p.get("planilha") or []):
-            if ent.get("loja"):
-                grupos[ent["loja"]].append((p, ent))
-
-    out: dict = {}
-    for loja, itens in grupos.items():
-        if len(itens) < 2 or any(e.get("vigencia") for _, e in itens):
-            continue
-        com_dado = [(_ultimo_dia_com_dado(e), p) for p, e in itens]
-        com_dado = [(u, p) for u, p in com_dado if u > 0]
-        ultimos = [u for u, _ in com_dado]
-        if len(com_dado) < 2 or len(set(ultimos)) != len(ultimos):
-            continue
-        com_dado.sort(key=lambda x: x[0])
-        ini = 1
-        for i, (u, p) in enumerate(com_dado):
-            fim = ultimo if i == len(com_dado) - 1 else u
-            out[chave_vigencia(p, loja)] = (ini, fim)
-            ini = u + 1
-    return out
-
 
 def auditor_da_loja(perfis: list[dict], mes_full: str, loja: str, dia: int):
     """Perfil do mês que responde pela loja no dia informado (ou None)."""

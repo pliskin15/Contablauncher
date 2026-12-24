@@ -272,20 +272,27 @@ def conciliar_prossegur(depositos_resumo: list[dict], lancamentos: list[dict],
             })
 
         # depósitos que sobraram (sem crédito)
-        for (dt_dep, data_dep_str, valor_dep) in fila_deps[dep_cursor:]:
-            memo_val = mem_idx.get((loja, data_dep_str))
-            total_memo = float(memo_val or 0.0)
+        # Uma linha por dia: o painel tem um quadrinho por loja/dia, então com uma linha por lançamento só o
+        # último aparecia (loja 39, 01/12/2026: R$ 205,00 em vez de R$ 505,00).
+        sobras_por_dia: dict[str, list[float]] = defaultdict(list)
+        for (_dt, data_dep_str, valor_dep) in fila_deps[dep_cursor:]:
+            sobras_por_dia[data_dep_str].append(valor_dep)
+
+        for data_dep_str, valores in sobras_por_dia.items():
+            total_dep   = round(dep_doc_idx.get((data_dep_str, loja), 0.0), 2)   # o dia todo, como o memorando
+            sem_credito = round(sum(valores), 2)                                 # só o que o banco não creditou
+            total_memo  = float(mem_idx.get((loja, data_dep_str)) or 0.0)
             linhas.append({
                 "data_deposito":         data_dep_str,
                 "data_credito_esperada": "",
                 "loja":                  loja,
-                "total_deposito":        valor_dep,
+                "total_deposito":        total_dep,
                 "memo_remessa":          total_memo,
-                "dif_dep_memo":          valor_dep - total_memo,
-                "total_deposito_cred":   valor_dep,
+                "dif_dep_memo":          total_dep - total_memo,
+                "total_deposito_cred":   sem_credito,
                 "total_credito":         0.0,
-                "dif_dep_cred":          valor_dep,
-                "depositos_ajust":       [{"data_deposito": data_dep_str, "valor": valor_dep}],
+                "dif_dep_cred":          sem_credito,
+                "depositos_ajust":       [{"data_deposito": data_dep_str, "valor": v} for v in valores],
                 "status":                "sem_credito",
                 "observacao":            "",
             })

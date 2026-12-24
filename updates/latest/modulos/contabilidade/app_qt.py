@@ -145,6 +145,12 @@ def _cofre(_win) -> QWidget:
     return TelaCofre()
 
 
+def _mapa_lojas(_win) -> QWidget:
+    """Lojas por regional ou auditor, com CNPJ — a mesma tela do Caixa (compartilhado/lojas), só consulta."""
+    from ui_qt.mapa_lojas import TelaMapaLojasContab
+    return TelaMapaLojasContab()
+
+
 def _folha(_win) -> QWidget:
     """Conta × Folha Analítica (PDF) × Razão — regras em folha_regras.py."""
     from ui_qt.folha import TelaFolha
@@ -173,6 +179,7 @@ MIGRADAS: dict[str, Callable[[object], QWidget]] = {
     "Gerador TXT Protheus": _protheus,
     "Importações": _importacoes,
     "Cofre": _cofre,
+    "Mapa de Lojas": _mapa_lojas,
     "Folha de Pagamento x Contábil": _folha,
 }
 

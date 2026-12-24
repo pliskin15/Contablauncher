@@ -16,6 +16,7 @@ from datetime import datetime
 from config import MESES_PTBR
 from core.cofre_conciliacao import conciliar_brinks, conciliar_prossegur, parse_data
 from core.helpers import normalizar_loja_valor
+from compartilhado.lojas.regras import sem_teste
 from supabase_config import supabase
 
 log = logging.getLogger(__name__)
@@ -50,6 +51,25 @@ def _ordem_mes(mes_full: str):
         return (ano, m)
     except Exception:
         return (0, 0)
+
+
+PAPEIS_VEEM_TODAS = ("admin", "gestor")
+
+
+def ve_todas_as_lojas(usuario: dict | None) -> bool:
+    """Gestor e admin veem no Cofre todas as lojas do cadastro; auditor, só as dos perfis dele."""
+    return (usuario or {}).get("role") in PAPEIS_VEEM_TODAS
+
+
+def meses_de_todos() -> list[str]:
+    """Meses em que alguém tem perfil, do mais recente ao mais antigo (sem baixar as planilhas)."""
+    linhas = supabase.table("perfis").select("mes,nome").execute().data or []
+    return sorted({p["mes"] for p in sem_teste(linhas) if p.get("mes")}, key=_ordem_mes, reverse=True)
+
+
+def lojas_do_cadastro(lojas: list[dict]) -> list[str]:
+    """Chaves normalizadas de todas as lojas cadastradas, em ordem numérica."""
+    return sorted({k for l in lojas or [] if (k := chave_loja(l.get("loja", "")))}, key=_ordem_loja)
 
 
 def meses_do_usuario(perfis: list[dict], username: str) -> list[str]:

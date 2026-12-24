@@ -835,6 +835,12 @@ def _open_central_fiscal(root: tk.Tk, on_close):
 
 MODULES = [
     {
+        "emoji":    "🗺",
+        "title":    "Mapa de Lojas",
+        "subtitle": "Lojas por regional, com CNPJ e auditor responsável",
+        "factory":  _open_so_janela_nova,
+    },
+    {
         "emoji":    "🏦",
         "title":    "Cofre",
         "subtitle": "Painel do Cofre - Prossegur e Brinks",
@@ -976,7 +982,7 @@ GRUPOS = [
                           "Consulta DAI",
                           "Consulta CT-e", "Consulta NF-e – Impostos", "Conversor NF-e"]),
     ("Folha",            ["Folha de Pagamento x Contábil"]),
-    ("Cofre e Importações", ["Cofre", "Importações", "Gerador TXT Protheus"]),
+    ("Cofre e Importações", ["Cofre", "Mapa de Lojas", "Importações", "Gerador TXT Protheus"]),
 ]
 
 _CARD_MIN_W = 300   # largura mínima de um card; define quantas colunas cabem

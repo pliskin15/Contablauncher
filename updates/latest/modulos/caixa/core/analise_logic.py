@@ -9,6 +9,9 @@ from datetime import datetime
 from config import MESES_PTBR
 from core.controle_logic import _ultimo_dia_com_dado, inferir_vigencias, loja_abre_domingo, vigencia_efetiva
 from core.helpers import normalizar_loja_valor, normalizar_regional
+from compartilhado.lojas.regras import (  # noqa: F401  (reexportados: o resto do Caixa importa daqui)
+    contar_responsaveis, responsaveis_do_periodo, responsaveis_por_loja,
+)
 import logging
 
 log = logging.getLogger(__name__)
@@ -382,94 +385,6 @@ def resumo_painel(perfis, mes: str, ano: int, top: int = 5) -> dict:
 # ─────────────────────────────────────────────────────────────────────────────
 # MAPA DE LOJAS — responsável por loja e contagens
 # ─────────────────────────────────────────────────────────────────────────────
-
-def responsaveis_por_loja(perfis, mes: str, ano: int, dia: int | None = None) -> dict[str, str]:
-    """
-    {loja: username do auditor responsável} no mês, respeitando trocas de auditor.
-    Vale quem responde pela loja no `dia` (padrão: hoje, limitado ao fim do mês); se ninguém
-    cobre esse dia, vale o perfil com lançamentos mais recentes. Lojas sem perfil não aparecem.
-    """
-    from core.controle_logic import _ultimo_dia_com_dado, get_perfis_do_mes, ultimo_dia_mes_from_full
-
-    mes_full = f"{mes}/{ano}"
-    ultimo   = ultimo_dia_mes_from_full(mes_full)
-    dia      = min(dia or datetime.now().day, ultimo)
-    vig      = inferir_vigencias(perfis, mes_full)
-
-    ativos: dict[str, tuple[int, str]] = {}      # loja -> (último dia c/ dado, dono) cobrindo `dia`
-    recentes: dict[str, tuple[int, str]] = {}    # loja -> idem, sem exigir cobertura
-    for p in get_perfis_do_mes(perfis, mes_full):
-        dono = p.get("usuario_dono") or ""
-        if not dono:
-            continue
-        for ent in (p.get("planilha") or []):
-            loja = normalizar_loja_valor(ent.get("loja", ""))
-            if not loja:
-                continue
-            ini, fim = vigencia_efetiva(ent, ultimo, vig, (p.get("usuario_dono", ""), p.get("nome", ""), str(ent.get("loja", ""))))
-            ult = _ultimo_dia_com_dado(ent)
-            if ini <= dia <= fim and ult >= ativos.get(loja, (-1, ""))[0]:
-                ativos[loja] = (ult, dono)
-            if ult >= recentes.get(loja, (-1, ""))[0]:
-                recentes[loja] = (ult, dono)
-        # Lojas do perfil que ainda não têm planilha (perfil recém-criado): mês inteiro, sem lançamento
-        com_planilha = {normalizar_loja_valor(e.get("loja", "")) for e in (p.get("planilha") or [])}
-        for ld in (p.get("lojas") or []):
-            loja = normalizar_loja_valor(ld.get("loja", ""))
-            if not loja or loja in com_planilha:
-                continue
-            ini, fim = vig.get((dono, p.get("nome", ""), str(ld.get("loja", ""))), (1, ultimo))
-            if ini <= dia <= fim and loja not in ativos:
-                ativos[loja] = (0, dono)
-            recentes.setdefault(loja, (0, dono))
-    resp = {l: d for l, (_, d) in recentes.items()}
-    resp.update({l: d for l, (_, d) in ativos.items()})
-    return resp
-
-
-def contar_responsaveis(lojas: list[dict], resp: dict[str, str]) -> dict:
-    """
-    Totais para o contador do Mapa: por auditor (username), por regional e sem responsável.
-    `lojas` = registros da tabela lojas ({loja, regional, ...}); `resp` = responsaveis_por_loja().
-    """
-    por_aud: Counter = Counter()
-    por_reg: Counter = Counter()
-    por_reg_aud: dict[str, Counter] = {}
-    sem = 0
-    for lj in lojas:
-        chave = normalizar_loja_valor(lj.get("loja", ""))
-        reg = normalizar_regional(lj.get("regional", "") or "")
-        por_reg[reg] += 1
-        aud = resp.get(chave)
-        if aud:
-            por_aud[aud] += 1
-            por_reg_aud.setdefault(reg, Counter())[aud] += 1
-        else:
-            sem += 1
-    return {"total": len(lojas), "com_responsavel": len(lojas) - sem, "sem_responsavel": sem,
-            "por_auditor": dict(por_aud), "por_regional": dict(por_reg),
-            "por_regional_auditor": {r: dict(c) for r, c in por_reg_aud.items()}}
-
-
-def responsaveis_do_periodo(perfis, chaves: set[str], dia: int | None = None, hoje=None,
-                            meses_atras: int = 3) -> tuple[dict[str, str], str]:
-    """
-    Responsáveis do mês corrente; se nenhuma das lojas em `chaves` tem perfil ainda,
-    recua mês a mês (até `meses_atras`). Retorna ({loja: username}, 'Mês/AAAA' usado).
-    Sem perfil em nenhum dos meses → ({}, mês corrente).
-    """
-    from datetime import date as _date
-    hoje = hoje or _date.today()
-    mes_i, ano = hoje.month - 1, hoje.year
-    for _ in range(meses_atras):
-        cand = responsaveis_por_loja(perfis, MESES_PTBR[mes_i], ano, dia)
-        if chaves & set(cand):
-            return cand, f"{MESES_PTBR[mes_i]}/{ano}"
-        mes_i -= 1
-        if mes_i < 0:
-            mes_i, ano = 11, ano - 1
-    return {}, f"{MESES_PTBR[hoje.month - 1]}/{hoje.year}"
-
 
 def lojas_faltantes(lojas: list[dict], resp: dict[str, str]) -> dict:
     """

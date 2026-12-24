@@ -1,6 +1,7 @@
 """
 ui/cofre.py — Cofre: painel de conciliação (Prossegur e Brinks) das lojas que o usuário
-registrou no perfil do mês escolhido. Mesma visualização do painel do app Cofre:
+registrou no perfil do mês escolhido. Gestor e admin veem todas as lojas do cadastro e podem
+alternar para só as deles. Mesma visualização do painel do app Cofre:
 grade lojas × dias, quadrados coloridos pelo status e detalhe ao clicar.
 """
 from __future__ import annotations
@@ -331,26 +332,31 @@ class _Aba(QWidget):
 class _CofreWorker(WorkerCancelavel):
     concluido = pyqtSignal(dict)
 
-    def __init__(self, usuario: dict, mes_full: str | None):
+    def __init__(self, usuario: dict, mes_full: str | None, todas: bool = False):
         super().__init__()
-        self._usuario, self._mes = usuario, mes_full
+        self._usuario, self._mes, self._todas = usuario, mes_full, todas
 
     def executar(self):
-        from core.cofre_logic import (carregar_conciliacoes, chave_loja, lojas_do_perfil,
-                                      meses_do_usuario)
+        from core.cofre_logic import (carregar_conciliacoes, chave_loja, lojas_do_cadastro, lojas_do_perfil,
+                                      meses_de_todos, meses_do_usuario, ve_todas_as_lojas)
         from core.controle_logic import carregar_lojas, carregar_perfis
         username = (self._usuario or {}).get("username", "")
-        perfis = carregar_perfis(self._usuario)
-        meses = meses_do_usuario(perfis, username)
+        todas = self._todas and ve_todas_as_lojas(self._usuario)
+        if todas:
+            perfis, meses = [], meses_de_todos()
+        else:
+            perfis = carregar_perfis(self._usuario)
+            meses = meses_do_usuario(perfis, username)
         mes = self._mes if self._mes in meses else (meses[0] if meses else None)
         if not mes:
-            self.concluido.emit({"meses": [], "mes": None, "lojas": []})
+            self.concluido.emit({"meses": [], "mes": None, "lojas": [], "todas": todas})
             return
-        lojas = lojas_do_perfil(perfis, username, mes)
-        regionais = {chave_loja(l.get("loja", "")): l.get("regional", "") for l in carregar_lojas()}
+        cadastro = carregar_lojas()
+        lojas = lojas_do_cadastro(cadastro) if todas else lojas_do_perfil(perfis, username, mes)
+        regionais = {chave_loja(l.get("loja", "")): l.get("regional", "") for l in cadastro}
         dados = carregar_conciliacoes(lojas)
         self.concluido.emit({"meses": meses, "mes": mes, "lojas": lojas,
-                             "regionais": regionais, "dados": dados})
+                             "regionais": regionais, "dados": dados, "todas": todas})
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -376,15 +382,22 @@ class CofreWidget(QWidget):
         col.setSpacing(0)
         titulo = QLabel("Cofre")
         titulo.setStyleSheet(f"color:{C['ACENTO']};font-size:13pt;font-weight:bold;background:transparent;border:none;")
-        self._sub = QLabel("Conciliação Prossegur e Brinks das lojas do seu perfil")
+        self._sub = QLabel("Conciliação Prossegur e Brinks")
         self._sub.setStyleSheet(f"color:{C['TEXTO_SEC']};font-size:8.5pt;background:transparent;border:none;")
         col.addWidget(titulo)
         col.addWidget(self._sub)
         hdr.addLayout(col)
         hdr.addStretch()
+        from core.cofre_logic import ve_todas_as_lojas
+        self._cb_lojas = QComboBox()
+        self._cb_lojas.addItem("Todas as lojas", True)
+        self._cb_lojas.addItem("Só as minhas", False)
+        self._cb_lojas.activated.connect(lambda _i: self.carregar(self._cb_mes.currentText() or None))
+        lbl_lojas = QLabel("Lojas:")
+        self._gerencial = ve_todas_as_lojas(self._usuario)
         self._cb_mes = QComboBox()
         self._cb_mes.setMinimumWidth(150)
-        self._cb_mes.activated.connect(lambda _i: self.carregar(self._cb_mes.currentText() or None))
+        self._cb_mes.activated.connect(lambda _i: self._trocar_mes(self._cb_mes.currentText()))
         btn_atual = QPushButton("↻ Atualizar")
         btn_atual.setObjectName("btn_secundario")
         btn_atual.setFixedHeight(32)
@@ -393,6 +406,10 @@ class CofreWidget(QWidget):
         btn_v.setObjectName("btn_secundario")
         btn_v.setFixedHeight(32)
         btn_v.clicked.connect(self.voltar)
+        hdr.addWidget(lbl_lojas)
+        hdr.addWidget(self._cb_lojas)
+        lbl_lojas.setVisible(self._gerencial)
+        self._cb_lojas.setVisible(self._gerencial)
         hdr.addWidget(QLabel("Mês:"))
         hdr.addWidget(self._cb_mes)
         hdr.addWidget(btn_atual)
@@ -438,39 +455,50 @@ class CofreWidget(QWidget):
         if self._d is None and not self._carregando:
             self.carregar()
 
+    def _trocar_mes(self, mes_full: str) -> None:
+        """Com todas as lojas, a carga já trouxe todos os meses: só redesenha. No perfil, as lojas mudam por mês."""
+        if self._d and self._d.get("todas") and self._d.get("mes") and not self._carregando:
+            self._on_dados({**self._d, "mes": mes_full})
+        else:
+            self.carregar(mes_full or None)
+
     def carregar(self, mes_full: str | None = None) -> None:
         if self._carregando:
             return
         self._carregando = True
         self._aviso.hide()
         self._sub.setText("Carregando…")
-        self._worker = _CofreWorker(self._usuario, mes_full)
+        self._cb_lojas.setEnabled(False)                 # a troca só vale com a carga anterior terminada
+        self._worker = _CofreWorker(self._usuario, mes_full, self._gerencial and self._cb_lojas.currentData())
         self._worker.concluido.connect(self._on_dados)
         self._worker.erro.connect(self._on_erro)
         self._worker.start()
 
     def _on_erro(self, msg: str) -> None:
         self._carregando = False
-        self._sub.setText("Conciliação Prossegur e Brinks das lojas do seu perfil")
+        self._cb_lojas.setEnabled(True)
+        self._sub.setText("Conciliação Prossegur e Brinks")
         self._aviso.setText("Não foi possível carregar os dados do Cofre. Confira a conexão e se as tabelas "
                             f"do Cofre já foram criadas no Supabase.\n{msg}")
         self._aviso.show()
 
     def _on_dados(self, d: dict) -> None:
         self._carregando = False
+        self._cb_lojas.setEnabled(True)
         self._d = d
         self._cb_mes.clear()
         self._cb_mes.addItems(d["meses"])
         if d["mes"]:
             self._cb_mes.setCurrentText(d["mes"])
         if not d["mes"]:
-            self._sub.setText("Nenhum perfil encontrado para o seu usuário.")
+            self._sub.setText("Nenhum perfil encontrado." if d.get("todas")
+                              else "Nenhum perfil encontrado para o seu usuário.")
             for ab in (self._ab_p, self._ab_b):
                 ab.grade.definir([], [], {})
                 ab.sem_mov.setText("")
             self._lbl_resumo.setText("")
             return
-        self._sub.setText(f"{d['mes']}  ·  {len(d['lojas'])} loja(s) no seu perfil")
+        self._sub.setText(f"{d['mes']}  ·  {len(d['lojas'])} loja(s) " + ("no cadastro" if d.get("todas") else "no seu perfil"))
         self._renderizar()
 
     # ── filtro / desenho ────────────────────────────────────────────────────
@@ -510,7 +538,8 @@ class CofreWidget(QWidget):
             ab.grade.definir(linhas, datas, rot)
             com_mov = {l["loja"] for l in self._linhas_do_mes_sem_filtro(self._d["dados"][chave])}
             sem = [l for l in self._d["lojas"] if l not in com_mov]
-            ab.sem_mov.setText(("Lojas do perfil sem movimento no mês: " + ", ".join(sem)) if sem else "")
+            rot_sem = f"Lojas sem movimento da {ab.nome} no mês: " if self._d.get("todas") else "Lojas do perfil sem movimento no mês: "
+            ab.sem_mov.setText((rot_sem + ", ".join(sem)) if sem else "")
         self._atualizar_resumo()
         if not any(self._linhas_do_mes_sem_filtro(self._d["dados"][k]) for k in ("prossegur", "brinks")):
             self._aviso.setText("Nenhum depósito ou crédito do Cofre encontrado para essas lojas neste mês.")
