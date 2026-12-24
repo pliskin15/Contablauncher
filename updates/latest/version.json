@@ -1,7 +1,7 @@
 {
-  "version": "7.20",
-  "released_at": "2026-12-20 22:01:59",
-  "base_url": "https://raw.githubusercontent.com/pliskin15/Contablauncher/48089921994d08e3fdab54e9f84f0b5b8d393ff4/updates/latest",
+  "version": "7.21",
+  "released_at": "2026-12-24 11:31:30",
+  "base_url": "https://raw.githubusercontent.com/pliskin15/Contablauncher/b8bf7abf25d785568b8c6250bd2648211956b454/updates/latest",
   "files": {
     "_internal/_asyncio.pyd": {
       "sha256": "f9594a2a4f45570dbfdf1f3471194ae7b27dc117c54b9af6bc22df9c93830f8b",
@@ -4442,6 +4442,22 @@
     "_internal/charset_normalizer/md.cp314-win_amd64.pyd": {
       "sha256": "ca72897ac6a6aca48bac72b409bb3cbe6326b755b37d733cad731d5624e17f79",
       "size": 210944
+    },
+    "_internal/compartilhado/lojas/__init__.py": {
+      "sha256": "0557a6e397db3675b008bba04c8b607783a30c3ebf869d53fed3f4f18a516605",
+      "size": 80
+    },
+    "_internal/compartilhado/lojas/dados.py": {
+      "sha256": "96004984e885912480e52df26ffee23dad450cd94ab602f76f0455afe8edbc7e",
+      "size": 1656
+    },
+    "_internal/compartilhado/lojas/mapa.py": {
+      "sha256": "e24bf7f6f4e5f2d6947871b8777d86436cd8317616750e5ee5390918e3550600",
+      "size": 23451
+    },
+    "_internal/compartilhado/lojas/regras.py": {
+      "sha256": "ee4d15f44d0df86561c892ad639c2f31e56fed3abba670d493f1b1aba5893dc3",
+      "size": 8768
     },
     "_internal/contourpy/_contourpy.cp314-win_amd64.pyd": {
       "sha256": "574a46d3b0ba6712955ddf0f355b95abb63dd2ac15edd16913ccafc31e36d759",
@@ -14119,6 +14135,22 @@
       "sha256": "ef0a37db755f8d1968f8947bd8d2ec4d62e18fe993ceb0e719f213ac01001d65",
       "size": 14978
     },
+    "compartilhado/lojas/__init__.py": {
+      "sha256": "0557a6e397db3675b008bba04c8b607783a30c3ebf869d53fed3f4f18a516605",
+      "size": 80
+    },
+    "compartilhado/lojas/dados.py": {
+      "sha256": "96004984e885912480e52df26ffee23dad450cd94ab602f76f0455afe8edbc7e",
+      "size": 1656
+    },
+    "compartilhado/lojas/mapa.py": {
+      "sha256": "e24bf7f6f4e5f2d6947871b8777d86436cd8317616750e5ee5390918e3550600",
+      "size": 23451
+    },
+    "compartilhado/lojas/regras.py": {
+      "sha256": "ee4d15f44d0df86561c892ad639c2f31e56fed3abba670d493f1b1aba5893dc3",
+      "size": 8768
+    },
     "Contabilidade.exe": {
       "sha256": "a6b80817ebe003980e26e7baaa375d866c93a654a134fbc253da92852a030363",
       "size": 25320874
@@ -14140,8 +14172,8 @@
       "size": 5471
     },
     "modulos/caixa/core/analise_logic.py": {
-      "sha256": "1fb798675979b3e622755eda3e82f3ae05ed41a81b1aa538b49991edc22e49ff",
-      "size": 25340
+      "sha256": "88f62724b691fd62bd029a656201418328840c8531d73cddd54ef76b28e28ccd",
+      "size": 21258
     },
     "modulos/caixa/core/auth.py": {
       "sha256": "748d1a25e438b9323ecb755f2d9d0ccde9c13f98ed3a956dd5d75d077fc6f37c",
@@ -14164,12 +14196,12 @@
       "size": 486
     },
     "modulos/caixa/core/cofre_conciliacao.py": {
-      "sha256": "feb6326c0488627db6b23d2fbb1fad5e35de877cbb97c0428325f231e86b60f5",
-      "size": 21466
+      "sha256": "3164fa8341bffb802803118259f4745147bca72ebcc6a19974f5db46a3fdccd3",
+      "size": 22053
     },
     "modulos/caixa/core/cofre_logic.py": {
-      "sha256": "5eba6ab2c04a61ba2adc61e76f21e139714004e451b13dc8a34fde8c91abb19a",
-      "size": 10753
+      "sha256": "d2b731646d4bc77835737bdb5361e3dbb8114a743a3dc2bc5e93ecbbd499efd1",
+      "size": 11637
     },
     "modulos/caixa/core/conciliacao_cartoes.py": {
       "sha256": "a6b7b4822aba2487eced6e220be9284f37d8e6e4e3e96ddd4d2aac9fd7cda7b2",
@@ -14192,8 +14224,8 @@
       "size": 506
     },
     "modulos/caixa/core/controle_logic.py": {
-      "sha256": "65f28de8f0b5d8c7f2337bc07121905ef92c88785b980eaac3e0e720e3fb0903",
-      "size": 23466
+      "sha256": "681453446cf83d953fd278fba972bb76cead349e2ee965a8e28dda1c16eb9ce8",
+      "size": 18972
     },
     "modulos/caixa/core/exportacao.py": {
       "sha256": "2958431fcadbd77ca5c0a7b3cb7d0a22bcc9f6ca08fb3303f32a7db10320751f",
@@ -14272,8 +14304,8 @@
       "size": 2853
     },
     "modulos/caixa/ui/cofre.py": {
-      "sha256": "7495b6ddabd461355e9ffffb026514a5d1ccbac91efaed06efec71293df24754",
-      "size": 25798
+      "sha256": "a16a64a0bddd22192590d9e942b0363b45f85d3f8b7253b7c6b7764057cd645d",
+      "size": 27623
     },
     "modulos/caixa/ui/conciliacao.py": {
       "sha256": "8e439a3896b55342e164e37050b0285a0b624da2ad597e93a290cc45f8e23a8a",
@@ -14316,8 +14348,8 @@
       "size": 13764
     },
     "modulos/caixa/ui/mapa_lojas.py": {
-      "sha256": "0cbd3bbd9afebea1beb9e6b4f3a5a3201c40451509660b8f8b0f4532e6f5fdac",
-      "size": 28926
+      "sha256": "5999bb8d2d57448384bd17f3e22aec1edebc874ec60ab8cc4ca1d95380a33bfa",
+      "size": 7522
     },
     "modulos/caixa/ui/memorando.py": {
       "sha256": "8188d17e8362afce30b5a5023c2b74105348a146f729254a951c205a0ab99c4c",
@@ -14400,8 +14432,8 @@
       "size": 6379
     },
     "modulos/contabilidade/app_qt.py": {
-      "sha256": "e6e843bb8de56a939181000928b76208358e0d3eb758b986e9ba028650f8bcec",
-      "size": 10419
+      "sha256": "c6493df7450caf136eed4de092f5e79dd1dd2fb1c2cf18fb6dd494d0771bc0ae",
+      "size": 10695
     },
     "modulos/contabilidade/brinks/__init__.py": {
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
@@ -14420,8 +14452,8 @@
       "size": 28583
     },
     "modulos/contabilidade/catalogo.py": {
-      "sha256": "90d4b3d302fce9c3e9686125f98f0f190d3b4ec0fb7a08530cbf42039617f731",
-      "size": 5328
+      "sha256": "9b53f48dbe45376b4dd70bc96deaa544eeb05daa0f8f9a5f73a3e8c4cc1ddf8a",
+      "size": 5470
     },
     "modulos/contabilidade/CNPJ Dest att.xlsx": {
       "sha256": "3a3c2c3b95a224112a6038f41b431a204f281bfa2394b836697b62b617b57a7d",
@@ -14444,8 +14476,8 @@
       "size": 14253
     },
     "modulos/contabilidade/cofre/prossegur_regras.py": {
-      "sha256": "c8ce7745cd0a5a8db9d4fcfa5cc9033b95261ea7a20d311fa0a1e4f12127953d",
-      "size": 34521
+      "sha256": "8afa497db36507dde1a1833eeae27bc1be052235647da9c4e1670781d50d7573",
+      "size": 34998
     },
     "modulos/contabilidade/conciliacao/__init__.py": {
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
@@ -14720,8 +14752,8 @@
       "size": 23583
     },
     "modulos/contabilidade/menu_principal.py": {
-      "sha256": "e55e11e1a3932c4e43dc1f8dce1481e506f26848db2c09933c03b1e73c885292",
-      "size": 73211
+      "sha256": "fda16c677a9c8452617fa32892aa1236af5a304af8bdded099e28cb0b1489aa2",
+      "size": 73429
     },
     "modulos/contabilidade/notas/__init__.py": {
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
@@ -14891,6 +14923,10 @@
       "sha256": "b2f32a374864f81d06c1e20510306b7548e2a182dcacf445ec7ecf4b523f671f",
       "size": 11986
     },
+    "modulos/contabilidade/ui_qt/mapa_lojas.py": {
+      "sha256": "de8cc3de56a8c4dd77260d5f48df97479753d1d9f8372b33b58272b1b968c4aa",
+      "size": 1622
+    },
     "modulos/contabilidade/ui_qt/nfe_impostos.py": {
       "sha256": "155cfbc27dd30194efe296e582b284b5d1eab85ee8f92a1828e19cc5bdbfca20",
       "size": 32650
@@ -14936,7 +14972,7 @@
       "size": 25320874
     },
     "versao.txt": {
-      "sha256": "67e9f569f2a03e1c8b01a78547b7ae2b5906afe49e13643d2ad8a7e80c9a26fd",
+      "sha256": "2a79d1ea66c9b33d1466bac12af874989333dafe3f2bc4ffd6ea4342a8bcc54e",
       "size": 5
     }
   }
