@@ -4,10 +4,12 @@ core/analise_logic.py — agregação e métricas da Análise Mensal (sem UI)
 from __future__ import annotations
 import calendar
 from collections import Counter
-from datetime import datetime
+from datetime import date, datetime
 
 from config import MESES_PTBR
-from core.controle_logic import _ultimo_dia_com_dado, inferir_vigencias, loja_abre_domingo, vigencia_efetiva
+from core.controle_logic import (
+    _ultimo_dia_com_dado, inferir_vigencias, loja_fechada, somar_dias_uteis, vigencia_efetiva,
+)
 from core.helpers import normalizar_loja_valor, normalizar_regional
 from compartilhado.lojas.regras import (  # noqa: F401  (reexportados: o resto do Caixa importa daqui)
     contar_responsaveis, responsaveis_do_periodo, responsaveis_por_loja,
@@ -30,14 +32,6 @@ def _nivel_pendencia(rot_norm):
     if any(p in rot_norm for p in ["ATEN","PENDENTE","COMPROV"]): return 2
     return 3
 
-def _somar_dias_sem_domingo(data_ini, dias):
-    from datetime import timedelta
-    atual = data_ini; contados = 0
-    while contados < dias:
-        atual += timedelta(days=1)
-        if atual.weekday() != 6: contados += 1
-    return atual
-
 _SEM_LANCAMENTO = ("", "NÃO INICIADA", "NAO INICIADA")
 
 
@@ -47,7 +41,7 @@ def _sem_lancamento_vencido(status_norm, ano, mes_num, d, prazo_dias=2, hoje=Non
     import datetime as _dt
     if status_norm not in _SEM_LANCAMENTO:
         return None
-    prazo = _somar_dias_sem_domingo(datetime(ano, mes_num, d), prazo_dias).date()
+    prazo = somar_dias_uteis(datetime(ano, mes_num, d), prazo_dias).date()
     hoje = hoje or _dt.date.today()
     return (hoje - prazo).days if hoje > prazo else None
 
@@ -63,7 +57,7 @@ def _classificar_dia(loja_dict, ano, mes_num, d, prazo_dias=2):
     if status not in ("FINALIZADO","SEM DOCUMENTAÇÃO","COMPROVANTE GOODCARD","ATENÇÃO","FALTA NO CAIXA"):
         return None, None, None, None, 0
 
-    prazo_data = _somar_dias_sem_domingo(
+    prazo_data = somar_dias_uteis(
         datetime(ano, mes_num, d, 0, 0), prazo_dias
     ).date()
     hoje = _dt.date.today()
@@ -150,7 +144,8 @@ def agregar(perfis_docs, mes, ano, incluir_goodcard=True, reg_filtro=None, vig_m
                 if not (ini <= d <= fim): continue
                 raw = dias_map.get(str(d)) or ""
                 st  = _norm_txt(raw)
-                if calendar.weekday(ano, mes_num, d) == 6 and st != "FINALIZADO": continue
+                data_dia = date(ano, mes_num, d)
+                if (data_dia.weekday() == 6 or loja_fechada(nome, data_dia)) and st != "FINALIZADO": continue
                 if st == "DOMINGO": continue
 
                 lojas[(reg,nome)]["dias_validos"] += 1
@@ -306,7 +301,6 @@ def montar_mapa(perfis, mes, ano, vig_map) -> dict:
     lançado pelo auditor RESPONSÁVEL naquele dia (respeita trocas de auditor).
     Retorna {"n_dias", "mes_num", "ano", "linhas": [{loja, regional, auditores, dias:{d:{status,cat,auditor}}}]}.
     """
-    import datetime as _dt
     import re as _re
     mes_num  = MESES_PTBR.index(mes) + 1
     n        = calendar.monthrange(ano, mes_num)[1]
@@ -338,7 +332,7 @@ def montar_mapa(perfis, mes, ano, vig_map) -> dict:
             for d in range(ini, fim + 1):
                 st = str(dias_map.get(str(d)) or "").strip()
                 if not st:
-                    if _dt.date(ano, mes_num, d).weekday() == 6 and not loja_abre_domingo(nome, _dt.date(ano, mes_num, d)):
+                    if loja_fechada(nome, date(ano, mes_num, d)):
                         st = "Domingo"
                     else:
                         continue                      # dia útil sem lançamento: célula vazia

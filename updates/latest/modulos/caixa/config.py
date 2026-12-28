@@ -73,6 +73,18 @@ LOJAS_ABREM_DOMINGO: set[str] = {"32", "35", "40", "43", "86"}
 # Use controle_logic.loja_abre_domingo(nome, data) em vez de olhar o conjunto direto.
 DOMINGO_SEM_LOJAS_DESDE = (2026, 12, 20)
 
+# Sábado: a partir de SABADO_NAO_UTIL_DESDE só estas lojas abrem (comunicado da diretoria, 27 lojas);
+# nas demais o sábado é tratado como domingo. Desde a mesma data o sábado não conta no prazo (D+2),
+# para nenhuma loja. Use controle_logic.loja_fechada(nome, data) e controle_logic.eh_dia_util(data).
+LOJAS_ABREM_SABADO: set[str] = {
+    "18", "30", "31", "32", "41", "43", "48", "81", "82", "86",   # Manaus (AM)
+    "35", "45", "54",                                             # Roraima
+    "40", "46", "49", "92",                                       # Amapá
+    "55", "58", "60", "63", "67", "68", "90",                     # Pará e Belém
+    "12", "15", "97",                                             # Maranhão (Mato Grosso: nenhuma)
+}
+SABADO_NAO_UTIL_DESDE = (2026, 12, 26)
+
 STATUS_OPCOES: list[str] = [
     "Finalizado",
     "Domingo",

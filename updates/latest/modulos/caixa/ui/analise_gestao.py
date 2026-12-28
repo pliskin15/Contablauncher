@@ -244,7 +244,7 @@ class AbaGestao(QWidget):
         dica = QLabel(
             "Pontualidade = dias finalizados dentro do prazo ÷ (finalizados + pendências já vencidas + dias sem lançamento "
             "com prazo vencido). Dia em branco ou \"Não iniciada\" depois do prazo conta como atraso. "
-            "Pendência ainda no prazo não entra: ainda não tem veredito. Prazo: 2 dias, sem contar domingos. "
+            "Pendência ainda no prazo não entra: ainda não tem veredito. Prazo: 2 dias úteis (sábado só conta até 25/12/2026). "
             "Variações (Δ) são em pontos percentuais contra o mês anterior.")
         dica.setWordWrap(True)
         dica.setStyleSheet(f"color:{C['TEXTO_SEC']};font-size:8pt;background:transparent;border:none;")

@@ -174,7 +174,7 @@ class IndicadoresPrazoWidget(QWidget, _ComTarefas):
                             barras={1: _barras([x["pct_no_prazo"] for x in q])}))
         linha.addWidget(caixa, 1)
         caixa, l = _secao("Por etapa")
-        l.addWidget(_rotulo("Duração: dias (sem domingo) do início ao fim das etapas concluídas.", 8.5, C["TEXTO_SEC"]))
+        l.addWidget(_rotulo("Duração: dias úteis do início ao fim das etapas concluídas.", 8.5, C["TEXTO_SEC"]))
         e = p["por_etapa"]
         l.addWidget(_tabela(["Etapa", "No prazo", "%", "Etapas", "Ao coord.", "Duração"],
                             [[f"{x['nome']} · {x['responsavel'].lower()}", "", pct(x["pct_no_prazo"]), x["etapas"],

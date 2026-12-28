@@ -12,8 +12,10 @@ from datetime import date, datetime, timedelta
 from config import (
     LOJAS_ABREM_DOMINGO,
     DOMINGO_SEM_LOJAS_DESDE,
+    LOJAS_ABREM_SABADO,
     MESES_PTBR,
     REGIONAIS_VALES,
+    SABADO_NAO_UTIL_DESDE,
     STATUS_OPCOES,
 )
 from core.helpers import normalizar_loja_valor, normalizar_regional
@@ -48,6 +50,22 @@ def loja_abre_domingo(nome_loja: str, data=None) -> bool:
     if data >= _dt.date(*DOMINGO_SEM_LOJAS_DESDE):
         return False
     return normalizar_loja_valor(nome_loja) in LOJAS_ABREM_DOMINGO
+
+
+def eh_dia_util(data: date) -> bool:
+    """O dia conta no prazo de entrega? Domingo nunca; sábado, só antes de SABADO_NAO_UTIL_DESDE."""
+    if data.weekday() == 5:
+        return date(data.year, data.month, data.day) < date(*SABADO_NAO_UTIL_DESDE)
+    return data.weekday() != 6
+
+
+def loja_fechada(nome_loja: str, data: date) -> bool:
+    """A loja não abre em `data` (domingo, ou sábado fora de LOJAS_ABREM_SABADO)? O dia vira "Domingo"."""
+    if data.weekday() == 6:
+        return not loja_abre_domingo(nome_loja, data)
+    if data.weekday() == 5 and data >= date(*SABADO_NAO_UTIL_DESDE):
+        return normalizar_loja_valor(nome_loja) not in LOJAS_ABREM_SABADO
+    return False
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -208,13 +226,13 @@ def dia_dentro_vigencia(loja_dict: dict, dia_int: int, dias_mes: int) -> bool:
         return True
 
 
-def somar_dias_ignorando_domingo(data_inicial: datetime, dias: int) -> datetime:
-    """Avança `dias` dias úteis a partir de data_inicial, ignorando domingos."""
+def somar_dias_uteis(data_inicial: datetime, dias: int) -> datetime:
+    """Avança `dias` dias úteis a partir de data_inicial (ver eh_dia_util)."""
     atual   = data_inicial
     contados = 0
     while contados < dias:
         atual = atual + timedelta(days=1)
-        if atual.weekday() != 6:   # 6 = domingo
+        if eh_dia_util(atual):
             contados += 1
     return atual
 
@@ -233,7 +251,7 @@ def classificar_dia(
     import datetime as _dt
     data_ref = _dt.date(ano, mes_num, d)
 
-    if data_ref.weekday() == 6:
+    if data_ref.weekday() == 6 or loja_fechada(loja_dict.get("loja", ""), data_ref):
         return ("domingo", "#000000")
 
 
@@ -244,7 +262,7 @@ def classificar_dia(
     status = (loja_dict.get("dias") or {}).get(str(d), "")
     if not status:
         hoje = _dt.date.today()
-        prazo = somar_dias_ignorando_domingo(
+        prazo = somar_dias_uteis(
             datetime(ano, mes_num, d), prazo_dias
         ).date()
         if hoje > prazo:

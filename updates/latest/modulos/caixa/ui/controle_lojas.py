@@ -18,7 +18,7 @@ from PyQt6.QtWidgets import (
 from config import CORES_STATUS, MESES_PTBR, STATUS_OPCOES
 from core.controle_logic import (
     eh_perfil_teste, faixa_do_teste, sem_teste,
-    agrupar_por_regional, carregar_analise_vales, loja_abre_domingo,
+    agrupar_por_regional, carregar_analise_vales, loja_fechada,
     carregar_lojas, carregar_perfis,
     salvar_perfis, limpar_todos_os_perfis, excluir_perfil,
 )
@@ -227,12 +227,11 @@ class PlanilhaPerfil(QWidget):
                 entry = {"loja": nome, "cnpj": ld.get("cnpj",""), "dias": {}, "meta": {}}
                 self._perfil.setdefault("planilha",[]).append(entry)
                 planilha_dict[nome] = entry
-            # pré-preenche domingos
+            # pré-preenche os dias em que a loja não abre (domingo e, conforme a loja, sábado)
             entry = planilha_dict[nome]
             for d in range(1, n_dias+1):
-                if calendar.weekday(ano, mes_num, d) == 6:
-                    if not loja_abre_domingo(nome, date(ano, mes_num, d)):
-                        entry["dias"].setdefault(str(d), "Domingo")
+                if loja_fechada(nome, date(ano, mes_num, d)):
+                    entry["dias"].setdefault(str(d), "Domingo")
 
         # Splitter: grade (esquerda) + painel direito (resumo + observações)
         splitter = QSplitter(Qt.Orientation.Horizontal)

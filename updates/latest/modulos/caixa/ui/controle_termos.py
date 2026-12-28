@@ -287,7 +287,7 @@ class ControleTermosWidget(QWidget, _ComTarefas):
 
         # pendentes por idade
         caixa, l = _secao("Pendentes por idade")
-        l.addWidget(_rotulo("Dias (sem domingo) desde a cobrança do auditor. \"Com quem\" é quem precisa agir agora.",
+        l.addWidget(_rotulo("Dias úteis desde a cobrança do auditor. \"Com quem\" é quem precisa agir agora.",
                             8.5, C["TEXTO_SEC"]))
         faixas = QHBoxLayout()
         for i, fx in enumerate(p["faixas"]):
