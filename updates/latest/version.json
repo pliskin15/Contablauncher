@@ -1,7 +1,7 @@
 {
-  "version": "7.22",
-  "released_at": "2026-12-28 09:45:44",
-  "base_url": "https://raw.githubusercontent.com/pliskin15/Contablauncher/0c96b10cb876e1da5def05642160b428e30deb5f/updates/latest",
+  "version": "7.23",
+  "released_at": "2026-12-28 10:21:58",
+  "base_url": "https://raw.githubusercontent.com/pliskin15/Contablauncher/ca2fa9522d4995406e18085962abb1ff389c5e35/updates/latest",
   "files": {
     "_internal/_asyncio.pyd": {
       "sha256": "f9594a2a4f45570dbfdf1f3471194ae7b27dc117c54b9af6bc22df9c93830f8b",
@@ -4684,7 +4684,7 @@
       "size": 59
     },
     "_internal/base_library.zip": {
-      "sha256": "f9230e4955d65d75fbbb15ee2e2c898310cc024ded0467245f221926c25439fb",
+      "sha256": "7d4cd1b331aaa507a7aa459e21a4c8319ceb85eb0f3311da170cdd71b3f63a3e",
       "size": 1394319
     },
     "_internal/certifi/cacert.pem": {
@@ -14532,8 +14532,8 @@
       "size": 6282
     },
     "modulos/caixa/core/analise_logic.py": {
-      "sha256": "24d4198e3d3fcd68530b60bed8315ade9d8ed5c8896cd6508ae1288aee0ec119",
-      "size": 21007
+      "sha256": "28d5977c7c9733f606a624e5954b0a1f918ceb6a884e0ae4a7d1d38493ba72a1",
+      "size": 23038
     },
     "modulos/caixa/core/auth.py": {
       "sha256": "748d1a25e438b9323ecb755f2d9d0ccde9c13f98ed3a956dd5d75d077fc6f37c",
@@ -14644,8 +14644,8 @@
       "size": 784
     },
     "modulos/caixa/ui/analise.py": {
-      "sha256": "05f0a4d13d2f4b93db2c7b13f01d13b6403684e86e6c75f267aafb78e05bf6c2",
-      "size": 9264
+      "sha256": "ee64977b9c719aed61112a45542ebfffdcf3fbba52a398dceda6371c905dfccc",
+      "size": 9658
     },
     "modulos/caixa/ui/analise_abas.py": {
       "sha256": "d798c67cda1087a1b0da24770d9af79b73d2880c08a7419490c19cc1112c9f9f",
@@ -14654,6 +14654,10 @@
     "modulos/caixa/ui/analise_comum.py": {
       "sha256": "806d38d5da2ea2d8a3b8497684fd15a42ac20bceec66b19d89dd213f33f6beda",
       "size": 5889
+    },
+    "modulos/caixa/ui/analise_evolucao.py": {
+      "sha256": "d6f7babe5b67fe86cb532ec8b167e7d9e7e246fdbce54a22c618a880b77788db",
+      "size": 14212
     },
     "modulos/caixa/ui/analise_gestao.py": {
       "sha256": "86cd9ccc187bf88918b5cab7eccc61a8a9934966471058f43807e109df9e98fe",
@@ -15332,7 +15336,7 @@
       "size": 29327814
     },
     "versao.txt": {
-      "sha256": "839302eca556dd437f3f6d748feaa936a5f33f7a05c6f9d02119e7d290b0897d",
+      "sha256": "1da6f6f4642385935d6dfe1c80f5cb081ca25064fa97786d9837322a47e917d6",
       "size": 5
     }
   }
