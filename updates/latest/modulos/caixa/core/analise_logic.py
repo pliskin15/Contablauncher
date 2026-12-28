@@ -245,6 +245,19 @@ def _por_auditor(perfis, mes, ano, vig_map, incluir_goodcard=True) -> dict:
     return out
 
 
+def _somar_auditores(dic: dict) -> dict:
+    """Métricas da equipe = soma dos auditores (cada dia pertence a um auditor, já com trocas)."""
+    tot = {k: 0 for k in ("dias_validos", "sem_pend_dentro", "sem_pend_fora", "com_pend_dentro",
+                          "com_pend_fora", "soma_atraso", "soma_idade_pend", "sem_lanc_fora")}
+    for m, _ in dic.values():
+        tot["soma_atraso"]     += m["atraso_medio"] * m["atrasados"]
+        tot["soma_idade_pend"] += m["idade_pend"] * m["pend_vencidas"]
+        tot["dias_validos"]    += m["dias_validos"];    tot["sem_pend_dentro"] += m["no_prazo"]
+        tot["sem_pend_fora"]   += m["atrasados"];       tot["com_pend_dentro"] += m["pend_no_prazo"]
+        tot["com_pend_fora"]   += m["pend_vencidas"];   tot["sem_lanc_fora"]   += m["sem_lancamento"]
+    return _metricas(tot)
+
+
 def calcular_gestao(perfis, mes, ano, incluir_goodcard=True) -> dict:
     """
     Painel gerencial do mês: placar por auditor (com variação vs. mês anterior),
@@ -278,21 +291,49 @@ def calcular_gestao(perfis, mes, ano, incluir_goodcard=True) -> dict:
                                 "pontualidade": mm["pontualidade"]})
     atencao.sort(key=lambda r: (-((r["pend_vencidas"] + r["sem_lancamento"]) * 2 + r["atrasados"]), r["loja"]))
 
-    # geral = soma dos auditores (cada dia pertence a um auditor, já com trocas)
-    def _somar(dic):
-        tot = {k: 0 for k in ("dias_validos", "sem_pend_dentro", "sem_pend_fora", "com_pend_dentro",
-                              "com_pend_fora", "soma_atraso", "soma_idade_pend", "sem_lanc_fora")}
-        for m, _ in dic.values():
-            tot["soma_atraso"]     += m["atraso_medio"] * m["atrasados"]
-            tot["soma_idade_pend"] += m["idade_pend"] * m["pend_vencidas"]
-            tot["dias_validos"]    += m["dias_validos"];    tot["sem_pend_dentro"] += m["no_prazo"]
-            tot["sem_pend_fora"]   += m["atrasados"];       tot["com_pend_dentro"] += m["pend_no_prazo"]
-            tot["com_pend_fora"]   += m["pend_vencidas"];   tot["sem_lanc_fora"]   += m["sem_lancamento"]
-        return _metricas(tot)
-
-    return {"auditores": auditores, "atencao": atencao, "geral": _somar(atual),
-            "geral_ant": _somar(ant) if ant else None, "mes_ant": f"{mes_p}/{ano_p}",
+    return {"auditores": auditores, "atencao": atencao, "geral": _somar_auditores(atual),
+            "geral_ant": _somar_auditores(ant) if ant else None, "mes_ant": f"{mes_p}/{ano_p}",
             "mapa": montar_mapa(perfis, mes, ano, vig)}
+
+
+def evolucao_pontualidade(perfis, usuario, ate: str | None = None, incluir_goodcard=True, hoje=None) -> dict:
+    """
+    Pontualidade mês a mês para a aba Evolução. `perfis` = todos os perfis; `ate` = último mês ("Mês/AAAA").
+    {"meses": [...], "colaboradores": {auditor: [pct | None por mês]}, "equipe": [...], "parcial": mês corrente | None}.
+    Admin e gestor recebem todos os auditores; os demais, só a própria linha. Meses sem perfil não aparecem,
+    nem meses futuros. None = sem nenhum dia com veredito de prazo no mês.
+    """
+    def _indice(mes_full):
+        try:
+            nome, ano = str(mes_full).strip().split("/")
+            return int(ano) * 12 + MESES_PTBR.index(nome)
+        except ValueError:
+            return None
+
+    hoje = hoje or date.today()
+    atual = hoje.year * 12 + hoje.month - 1
+    limite = min(atual, _indice(ate) if _indice(ate) is not None else atual)
+    por_mes: dict[int, list] = {}
+    for p in (perfis or []):
+        i = _indice(p.get("mes"))
+        if i is not None and i <= limite:
+            por_mes.setdefault(i, []).append(p)
+
+    indices = sorted(por_mes)
+    pontos, equipe = [], []
+    for i in indices:
+        mes, ano = MESES_PTBR[i % 12], i // 12
+        aud = _por_auditor(por_mes[i], mes, ano, inferir_vigencias(por_mes[i], f"{mes}/{ano}"), incluir_goodcard)
+        pontos.append({dono: m["pontualidade"] for dono, (m, _) in aud.items()})
+        equipe.append(_somar_auditores(aud)["pontualidade"])
+
+    nomes = {n for pt in pontos for n, v in pt.items() if v is not None}
+    if (usuario or {}).get("role") not in ("admin", "gestor"):
+        nomes &= {(usuario or {}).get("username", "")}
+    return {"meses": [f"{MESES_PTBR[i % 12]}/{i // 12}" for i in indices],
+            "colaboradores": {n: [pt.get(n) for pt in pontos] for n in sorted(nomes)},
+            "equipe": equipe,
+            "parcial": f"{MESES_PTBR[atual % 12]}/{atual // 12}" if atual in por_mes else None}
 
 
 def montar_mapa(perfis, mes, ano, vig_map) -> dict:

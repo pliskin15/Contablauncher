@@ -1,6 +1,6 @@
 """
 ui/analise.py — Análise Mensal em PyQt6 (worker + widget raiz)
-Abas: Geral | Regionais | Lojas | Gestão
+Abas: Gestão (gestor/admin) | Evolução | Geral | Regionais | Lojas
 """
 from __future__ import annotations
 
@@ -22,8 +22,9 @@ matplotlib.use("QtAgg")
 
 import logging
 log = logging.getLogger(__name__)
-from core.analise_logic import agregar, agregar_individual, calcular_gestao
+from core.analise_logic import agregar, agregar_individual, calcular_gestao, evolucao_pontualidade
 from ui.analise_abas import AbaGeral, AbaLojas, AbaRegionais
+from ui.analise_evolucao import AbaEvolucao
 from ui.analise_gestao import AbaGestao
 
 
@@ -32,7 +33,7 @@ from ui.analise_gestao import AbaGestao
 # ─────────────────────────────────────────────────────────────────────────────
 
 class AnaliseWorker(QThread):
-    concluido = pyqtSignal(dict, dict, dict, object, object, dict, dict)
+    concluido = pyqtSignal(dict, dict, dict, object, object, dict, dict, dict)
     erro      = pyqtSignal(str)
 
     def __init__(self, perfis, perfis_todos, usuario, mes, ano, gc):
@@ -51,7 +52,8 @@ class AnaliseWorker(QThread):
             gestao = {}
             if (self._usuario or {}).get("role") in ("admin", "gestor"):
                 gestao = calcular_gestao(self._todos, self._mes, self._ano, self._gc)
-            self.concluido.emit(g, r, l, pg, pn, ind, gestao)
+            evolucao = evolucao_pontualidade(self._todos, self._usuario, f"{self._mes}/{self._ano}", self._gc)
+            self.concluido.emit(g, r, l, pg, pn, ind, gestao, evolucao)
         except Exception as e:
             log.exception("Erro em %s", __name__)
             self.erro.emit(str(e))
@@ -124,12 +126,14 @@ class AnaliseWidget(QWidget):
         self._aba_geral    = AbaGeral()
         self._aba_regionais = AbaRegionais()
         self._aba_lojas    = AbaLojas()
+        self._aba_evolucao = AbaEvolucao()
         if self._gerencial:
             self._aba_gestao = AbaGestao()
             self._aba_gestao.auditor_selecionado.connect(self._ir_para_auditor)
             self._tabs.addTab(self._aba_gestao, "🎯  Gestão")
         else:
             self._aba_gestao = None
+        self._tabs.addTab(self._aba_evolucao,  "📈  Evolução")
         self._tabs.addTab(self._aba_geral,     "📊  Geral")
         self._tabs.addTab(self._aba_regionais, "🗺️   Regionais")
         self._tabs.addTab(self._aba_lojas,     "🏪  Lojas")
@@ -181,11 +185,12 @@ class AnaliseWidget(QWidget):
         self._aba_geral.selecionar_perfil(nome)
         self._tabs.setCurrentWidget(self._aba_geral)
 
-    def _on_ok(self, geral, regionais, lojas, pend_geral, pend_nivel, individual, gestao):
+    def _on_ok(self, geral, regionais, lojas, pend_geral, pend_nivel, individual, gestao, evolucao):
         self._btn_exec.setEnabled(True)
         self._lbl_status.setText("✔ Concluído")
         if self._aba_gestao is not None:
             self._aba_gestao.atualizar(gestao, self._cb_mes.currentText())
+        self._aba_evolucao.atualizar(evolucao)
         self._aba_geral.atualizar(geral, pend_geral, individual)
         self._aba_regionais.atualizar(regionais)
         self._aba_lojas.atualizar(lojas)
