@@ -1,7 +1,7 @@
 {
-  "version": "7.23",
-  "released_at": "2026-12-28 10:21:58",
-  "base_url": "https://raw.githubusercontent.com/pliskin15/Contablauncher/ca2fa9522d4995406e18085962abb1ff389c5e35/updates/latest",
+  "version": "7.24",
+  "released_at": "2026-12-29 16:17:13",
+  "base_url": "https://raw.githubusercontent.com/pliskin15/Contablauncher/a912a48698d3c720b91c31b0fdf9129ed35cfc33/updates/latest",
   "files": {
     "_internal/_asyncio.pyd": {
       "sha256": "f9594a2a4f45570dbfdf1f3471194ae7b27dc117c54b9af6bc22df9c93830f8b",
@@ -4684,7 +4684,7 @@
       "size": 59
     },
     "_internal/base_library.zip": {
-      "sha256": "7d4cd1b331aaa507a7aa459e21a4c8319ceb85eb0f3311da170cdd71b3f63a3e",
+      "sha256": "5307c1c7194b83d0f8b4010df9b8ba5029a70662ce201acb5a7add058bb3f657",
       "size": 1394319
     },
     "_internal/certifi/cacert.pem": {
@@ -14612,8 +14612,8 @@
       "size": 1123
     },
     "modulos/caixa/core/livro_fiscal_logic.py": {
-      "sha256": "b82d59c99f704fe3c7b29774fbbdb6a8eba7b537ebd71dbae268efc2a4f7602e",
-      "size": 25523
+      "sha256": "ae66a9932e770e732a8392109dcbe22f5aa32602b17728f7cae5bc8132678b0e",
+      "size": 25509
     },
     "modulos/caixa/core/logs.py": {
       "sha256": "1aaf2e3afcf393aaa851e422fbdc5db185f2d0722b95b9e23587983e576972a4",
@@ -15336,7 +15336,7 @@
       "size": 29327814
     },
     "versao.txt": {
-      "sha256": "1da6f6f4642385935d6dfe1c80f5cb081ca25064fa97786d9837322a47e917d6",
+      "sha256": "34001ffdf0bf02047c0ae99c09a948b7bc9a50c36f0cecd2a418bb698488dece",
       "size": 5
     }
   }
