@@ -44,11 +44,9 @@ ORDEM_FORMAS = [
     "Devolução",
 ]
 
-CFOPS_EXCLUIDOS = ["5.202", "5202", "6.202", "6202"]
-
-# CFOP excluído só conta como número inteiro: "5202"/"5.202" soltos, nunca
-# dentro de outro número (ex.: fatura 75202 ou doc 9705175202 não são CFOP 5.202).
-_RE_CFOP_EXCLUIDO = re.compile(r"(?<![\d.,])[56]\.?202(?![\d])")
+# CFOP de devolução (5.202/6.202) só conta quando o texto diz "CFOP". O razão não tem coluna de
+# CFOP; o número solto é outra coisa (ex.: a NF de documento 6202, que sumia da comparação).
+_RE_CFOP_EXCLUIDO = re.compile(r"\bCFOP\b\D{0,5}[56]\.?202(?!\d)", re.I)
 
 
 def _linha_tem_cfop_excluido(linha_txt: str) -> bool:
