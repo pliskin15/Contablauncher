@@ -1,7 +1,7 @@
 {
-  "version": "7.24",
-  "released_at": "2026-12-29 16:17:13",
-  "base_url": "https://raw.githubusercontent.com/pliskin15/Contablauncher/a912a48698d3c720b91c31b0fdf9129ed35cfc33/updates/latest",
+  "version": "7.25",
+  "released_at": "2026-12-30 10:04:58",
+  "base_url": "https://raw.githubusercontent.com/pliskin15/Contablauncher/f1d22f888398a97e70ec525cdb7a2252d087ce47/updates/latest",
   "files": {
     "_internal/_asyncio.pyd": {
       "sha256": "f9594a2a4f45570dbfdf1f3471194ae7b27dc117c54b9af6bc22df9c93830f8b",
@@ -4684,7 +4684,7 @@
       "size": 59
     },
     "_internal/base_library.zip": {
-      "sha256": "5307c1c7194b83d0f8b4010df9b8ba5029a70662ce201acb5a7add058bb3f657",
+      "sha256": "6f1a7c2a9ecb5f6b71cc3716f571bbe1f1732ea241107548c9c7d04676b75456",
       "size": 1394319
     },
     "_internal/certifi/cacert.pem": {
@@ -14620,8 +14620,8 @@
       "size": 3053
     },
     "modulos/caixa/core/recibos.py": {
-      "sha256": "bcf4b98e6b139a227bd89405d79fbd5bff7c86906609a8d0707afa00f980bd30",
-      "size": 6825
+      "sha256": "65eb26bcb28e393c1051d0b7ba15f36626a84fe4b9d320039f238300e9d16a72",
+      "size": 14578
     },
     "modulos/caixa/core/troca_auditor.py": {
       "sha256": "71a32ca8d630c58a2394c41620c8f91c68ba9ff27b6b73563c3f6fbf8677106a",
@@ -14732,8 +14732,8 @@
       "size": 7295
     },
     "modulos/caixa/ui/memorando_recibos.py": {
-      "sha256": "92029565790a22dccf23aec697434aca811a95eb41e6d8b6d2c35055b3c310ef",
-      "size": 10440
+      "sha256": "b574c0c8d8dd16328406b0670d1c9da574a73bda133998906c4b06dc264e1098",
+      "size": 13261
     },
     "modulos/caixa/ui/memorando_workers.py": {
       "sha256": "1335e5bfa99d99394d7a03fe7448650eb9d22c85d8448dd09f4417373e706daf",
@@ -15336,7 +15336,7 @@
       "size": 29327814
     },
     "versao.txt": {
-      "sha256": "34001ffdf0bf02047c0ae99c09a948b7bc9a50c36f0cecd2a418bb698488dece",
+      "sha256": "c698f29461c24fd50615bf97cdbc709e158836240373e4ba9be450fddf024d00",
       "size": 5
     }
   }
