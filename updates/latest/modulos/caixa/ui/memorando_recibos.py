@@ -7,7 +7,7 @@ import logging
 
 from PyQt6.QtCore import QThread, pyqtSignal
 from PyQt6.QtWidgets import (
-    QFileDialog, QFrame, QHBoxLayout, QLabel, QMessageBox, QProgressBar,
+    QFileDialog, QFrame, QHBoxLayout, QHeaderView, QLabel, QMessageBox, QProgressBar,
     QScrollArea, QVBoxLayout, QWidget,
 )
 from theme import COLORS
@@ -25,6 +25,11 @@ _SITUACAO = {
     "valor":       "⚠ Valor diferente do relatório",
     "conta_valor": "✘ Conta e valor errados",
 }
+_MOTIVO = {
+    "verificar":    "Verificar",
+    "outra_filial": "Partida em outra filial",
+    "nao_recibo":   "Crédito, garantia ou banco",
+}
 
 
 def _aviso(texto: str) -> QLabel:
@@ -32,6 +37,13 @@ def _aviso(texto: str) -> QLabel:
     lb.setStyleSheet(f"color:{C['NEGATIVO']};background:{_css(C['NEGATIVO_BG'])};border:none;"
                      "border-radius:6px;padding:8px 10px;font-size:10pt;font-weight:600;")
     return lb
+
+
+def _tabela_esticando(colunas: list[str], estica: str):
+    """Tabela em que só a coluna `estica` ocupa a sobra; as demais mostram o conteúdo inteiro."""
+    t = _tabela(colunas, modo="fixo")
+    t.horizontalHeader().setSectionResizeMode(colunas.index(estica), QHeaderView.ResizeMode.Stretch)
+    return t
 
 
 class AbaRecibos(QWidget):
@@ -95,14 +107,15 @@ class AbaRecibos(QWidget):
             QMessageBox.warning(self, "Aviso", "Selecione o Razão da conta 1698."); return
         self._bex.setEnabled(False); self._pb.show(); self._lbl_s.setText("Conferindo...")
 
-        from core.recibos import cruzar_recibos, ler_recibos
+        from core.recibos import cruzar_recibos, ler_relatorio
 
         class W(QThread):
             concluido = pyqtSignal(object); erro = pyqtSignal(str)
             def run(s):
                 try:
-                    recibos = ler_recibos(pdf)
-                    s.concluido.emit({"recibos": recibos, **cruzar_recibos(recibos, razao)})
+                    recibos, total_pdf = ler_relatorio(pdf)
+                    s.concluido.emit({"recibos": recibos, "total_pdf": total_pdf,
+                                      **cruzar_recibos(recibos, razao)})
                 except Exception as e:
                     log.exception("Erro em %s", __name__)
                     s.erro.emit(str(e))
@@ -116,6 +129,10 @@ class AbaRecibos(QWidget):
         self._limpar()
         recibos, linhas = r["recibos"], r["linhas"]
         nao, extras, sem_regra = r["sem_lancamento"], r["so_contabilidade"], r["sem_regra"]
+        outras, adiant, total_pdf = r["outras_filiais"], r["adiantamentos"], r["total_pdf"]
+        verificar = [x for x in extras if x["motivo"] == "verificar"]
+        fora_data = [x for x in linhas if not x["data_ok"]]
+        total = sum(x["recebido"] for x in recibos)
         n_ok = sum(1 for l in linhas if l["status"] == "ok")
         n_err = len(linhas) - n_ok
         self._lbl_s.setText("✔ Concluído" if recibos else "Nenhum recibo encontrado no PDF")
@@ -123,12 +140,14 @@ class AbaRecibos(QWidget):
         frame, lay = _card("Resumo")
         row_h = QHBoxLayout(); row_h.setSpacing(10)
         for titulo, valor, cor in [
-            ("Recibos no PDF",          str(len(recibos)),  C["CIANO"]),
-            ("Total recebido",          _fmt(sum(x["recebido"] for x in recibos)), C["TEXTO"]),
+            ("Documentos no PDF",        str(len(recibos)),  C["CIANO"]),
+            ("Total recebido",          _fmt(total), C["TEXTO"]),
             ("Corretos",                str(n_ok),          C["POSITIVO"]),
             ("Com divergência",         str(n_err),         C["NEGATIVO"] if n_err else C["TEXTO_SEC"]),
             ("Sem lançamento",          str(len(nao)),      C["NEGATIVO"] if nao else C["TEXTO_SEC"]),
-            ("Só na Contabilidade",     str(len(extras)),   C["NEGATIVO"] if extras else C["TEXTO_SEC"]),
+            ("Títulos de outra filial", str(len(outras)),   C["TEXTO_SEC"]),
+            ("Adiantamentos",           str(len(adiant)),   C["TEXTO_SEC"]),
+            ("Só na Contabilidade",     str(len(extras)),   C["TEXTO_SEC"]),
         ]:
             cell = QFrame()
             cell.setStyleSheet(
@@ -142,26 +161,44 @@ class AbaRecibos(QWidget):
             cl.addWidget(lt); cl.addWidget(lv); row_h.addWidget(cell, 1)
         lay.addLayout(row_h)
         avisos = []
+        if total_pdf is not None and abs(total - total_pdf) > 0.01:
+            avisos.append(f"A soma lida ({_fmt(total)}) difere do total do PDF ({_fmt(total_pdf)}): "
+                          "algum recibo não foi lido.")
         if n_err:
             avisos.append(f"{n_err} recibo(s) com conta partida ou valor diferente do esperado.")
         if nao:
             avisos.append(f"{len(nao)} recibo(s) do relatório sem lançamento na conta 1698: "
                           + ", ".join(x["doc"] for x in nao[:10]) + (" ..." if len(nao) > 10 else ""))
-        if extras:
-            avisos.append(f"{len(extras)} recebimento(s) na contabilidade que não estão no relatório.")
+        if fora_data:
+            avisos.append(f"{len(fora_data)} recibo(s) lançado(s) em data diferente da do recibo: "
+                          + ", ".join(x["doc"] for x in fora_data[:10]) + (" ..." if len(fora_data) > 10 else ""))
         if sem_regra:
             avisos.append("Condição sem regra de conta (confira a tabela): "
                           + ", ".join(sorted({x['cond'] for x in sem_regra})))
         for a in avisos:
             lay.addWidget(_aviso("⚠ " + a))
+        notas = []
+        if outras:
+            notas.append(f"{len(outras)} documento(s) ({_fmt(sum(x['recebido'] for x in outras))}) são de títulos de "
+                         "outras filiais: a baixa fica no Razão delas e não é conferida aqui.")
+        if adiant:
+            notas.append(f"{len(adiant)} recibo(s) de adiantamento ({_fmt(sum(x['recebido'] for x in adiant))}) "
+                         "vão para a conta 1703 e não passam pela 1698.")
+        if extras:
+            notas.append(f"{len(extras)} recebimento(s) no Razão sem recibo neste relatório, "
+                         f"{len(verificar)} deles a verificar (podem ter sido recebidos em outra loja).")
+        for n in notas:
+            ln = QLabel("ℹ " + n); ln.setWordWrap(True)
+            ln.setStyleSheet(f"color:{C['TEXTO_SEC']};font-size:9pt;background:transparent;border:none;")
+            lay.addWidget(ln)
         self._inner_lay.addWidget(frame)
         if avisos:
             QMessageBox.warning(self, "Recibos — atenção", "\n\n".join(avisos))
 
         # Recibos conferidos
         frame2, lay2 = _card("Recibos × Contabilidade (conta 1698)")
-        tbl = _tabela(["Data", "Recibo", "Doc.", "Cliente", "Condição", "Valor doc.", "Recebido",
-                       "Conta esperada", "Conta lançada", "Crédito", "Situação"])
+        tbl = _tabela_esticando(["Data", "Recibo", "Doc.", "Cliente", "Condição", "Valor doc.", "Recebido",
+                       "Conta esperada", "Conta lançada", "Crédito", "Situação"], "Cliente")
         for l in sorted(linhas, key=lambda x: (x["status"] == "ok", x["data"], x["doc"])):
             ok = l["status"] == "ok"
             bg = C["POSITIVO_BG"] if ok else C["NEGATIVO_BG"]
@@ -175,34 +212,47 @@ class AbaRecibos(QWidget):
             tbl.setItem(rw, 7, _cell(esperada, bg=bg, fg=fg))
             tbl.setItem(rw, 8, _cell(", ".join(map(str, l["contas_lancadas"])), bg=bg, fg=fg, bold=not l["conta_ok"]))
             tbl.setItem(rw, 9, _cell(_fmt(l["credito"]), dir=True, bg=bg, fg=fg, bold=not l["valor_ok"]))
-            tbl.setItem(rw, 10, _cell(_SITUACAO[l["status"]], bg=bg, fg=fg, bold=True))
+            tbl.setItem(rw, 10, _cell(
+                _SITUACAO[l["status"]] + ("" if l["data_ok"] else " (outra data)"), bg=bg, fg=fg, bold=True))
         _tbl_altura(tbl)
         lay2.addWidget(tbl)
         self._inner_lay.addWidget(frame2)
 
+        def _lista(titulo, itens, bg, fg):
+            fr, ly = _card(titulo)
+            t = _tabela_esticando(["Data", "Recibo", "Doc.", "Cliente", "Condição", "Recebido"], "Cliente")
+            for n in itens:
+                rw = t.rowCount(); t.insertRow(rw)
+                doc = f"{n['doc']}-{n['serie']}" if n["doc"] else "Adiantamento"
+                for c, v in enumerate([n["data"], n["recibo"], doc, n["cliente"], n["cond"]]):
+                    t.setItem(rw, c, _cell(v, bg=bg, fg=fg))
+                t.setItem(rw, 5, _cell(_fmt(n["recebido"]), dir=True, bg=bg, fg=fg))
+            _tbl_altura(t)
+            ly.addWidget(t)
+            self._inner_lay.addWidget(fr)
+
+        neutro = (C["SURFACE2"], C["TEXTO"])
         if nao:
-            frame3, lay3 = _card("Recibos sem lançamento na conta 1698")
-            t3 = _tabela(["Data", "Recibo", "Doc.", "Cliente", "Condição", "Recebido"])
-            for n in nao:
-                rw = t3.rowCount(); t3.insertRow(rw)
-                for c, v in enumerate([n["data"], n["recibo"], f"{n['doc']}-{n['serie']}", n["cliente"], n["cond"]]):
-                    t3.setItem(rw, c, _cell(v, bg=C["NEGATIVO_BG"], fg=C["NEGATIVO"]))
-                t3.setItem(rw, 5, _cell(_fmt(n["recebido"]), dir=True, bg=C["NEGATIVO_BG"], fg=C["NEGATIVO"]))
-            _tbl_altura(t3)
-            lay3.addWidget(t3)
-            self._inner_lay.addWidget(frame3)
+            _lista("Recibos sem lançamento na conta 1698", nao, C["NEGATIVO_BG"], C["NEGATIVO"])
 
         if extras:
-            frame4, lay4 = _card("Só na Contabilidade (recebimento fora do relatório)")
-            t4 = _tabela(["Data", "Seq.", "Doc.", "Histórico", "C. Partida", "Crédito"])
-            for l in extras:
+            frame4, lay4 = _card("Só na Contabilidade (recebimento sem recibo neste relatório)")
+            t4 = _tabela_esticando(["Data", "Seq.", "Doc.", "Histórico", "C. Partida", "Crédito", "Motivo"], "Histórico")
+            for l in sorted(extras, key=lambda x: list(_MOTIVO).index(x["motivo"])):
                 rw = t4.rowCount(); t4.insertRow(rw)
+                bg, fg = neutro
                 for c, v in enumerate([l["data"], l["sequencia"], l["doc"], l["historico"], l["conta_partida"]]):
-                    t4.setItem(rw, c, _cell(v, bg=C["NEGATIVO_BG"], fg=C["NEGATIVO"]))
-                t4.setItem(rw, 5, _cell(_fmt(l["credito"]), dir=True, bg=C["NEGATIVO_BG"], fg=C["NEGATIVO"]))
+                    t4.setItem(rw, c, _cell(v, bg=bg, fg=fg))
+                t4.setItem(rw, 5, _cell(_fmt(l["credito"]), dir=True, bg=bg, fg=fg))
+                t4.setItem(rw, 6, _cell(_MOTIVO[l["motivo"]], bg=bg, fg=fg, bold=l["motivo"] == "verificar"))
             _tbl_altura(t4)
             lay4.addWidget(t4)
             self._inner_lay.addWidget(frame4)
+
+        if outras:
+            _lista("Títulos de outras filiais (baixa no Razão da filial do título)", outras, *neutro)
+        if adiant:
+            _lista("Recibos de adiantamento (conta 1703)", adiant, *neutro)
         self._inner_lay.addStretch()
 
     def _err(self, msg):
